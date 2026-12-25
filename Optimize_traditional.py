@@ -1,17 +1,16 @@
 """Tune classical methods on validation images (never test).
-  python scripts/optimize_classical.py [--budget 60] [--n 60] [--methods kmeans otsu]
+  python Optimize_traditional.py [--budget 60] [--n 60] [--methods kmeans otsu]
 Validation is split in two: `tune` drives the search, `confirm` shows whether the tuned parameters generalise.
 """
-import argparse, sys, time
+import argparse, time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 import numpy as np
 import pandas as pd
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from src import parameter_optimization as O
-from src.preprocessing import read_gray, resize, window
-from src.traditional_segmentation import SIZE, kmeans_sse
-from src.utils import load_yaml, save_json
+import Parameter_optimization as O
+from Preprocessing import read_gray, resize, window
+from Traditional_segmentation import SIZE, kmeans_sse
+from Utils import load_yaml, save_json
 
 
 def load(df, data):

@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 pytest.importorskip("optuna")
-from src import parameter_optimization as O
+import Parameter_optimization as O
 
 
 @pytest.mark.parametrize("sampler", ["grid", "random", "tpe", "evolutionary"])

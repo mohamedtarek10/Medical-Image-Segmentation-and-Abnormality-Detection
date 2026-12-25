@@ -1,5 +1,5 @@
 """Load checkpoints and predict.
-  python -m src.inference path/to/xray.png [--seg unet] [--out results/predictions]
+  python Inference.py path/to/xray.png [--seg unet] [--out results/predictions]
 Research code, not a medical device.
 """
 import argparse
@@ -7,20 +7,20 @@ from pathlib import Path
 import cv2
 import numpy as np
 import torch
-from .metrics import cardiothoracic_ratio
-from .preprocessing import read_gray, write_png, zscore
+from Evaluation_matrices import cardiothoracic_ratio
+from Preprocessing import read_gray, write_png, zscore
 
 
-def load(exp, root="checkpoints", dev=None):
+def load(exp, root="ModelWeights_Normal", dev=None):
     dev = dev or ("cuda" if torch.cuda.is_available() else "cpu"); f = Path(root) / exp / "best.pt"
-    if not f.exists(): raise FileNotFoundError(f"{f} not found - train first: python -m src.train --exp {exp}")
+    if not f.exists(): raise FileNotFoundError(f"{f} not found - train first: python Train.py --exp {exp}")
     s = torch.load(f, map_location=dev, weights_only=False); c = s["cfg"]
     if c["task"] == "segmentation":
-        from .models.unet import build_model
-        net = build_model(c["model"])
+        from Models import segmentation_model
+        net = segmentation_model(c["model"])
     else:
-        from .models.classifier import Classifier
-        net = Classifier(len(c["targets"]), pretrained=False)
+        from Models import Densenet
+        net = Densenet(len(c["targets"]), pretrained=False).build_model()
     net.load_state_dict(s["net"])
     return net.to(dev).eval(), c
 
@@ -62,7 +62,7 @@ def ctr_from_mask(mask):
 
 if __name__ == "__main__":
     a = argparse.ArgumentParser(); a.add_argument("image"); a.add_argument("--seg", default="unet"); a.add_argument("--out", default="results/predictions"); a = a.parse_args()
-    from .visualization import overlay
+    from Visualization import overlay
     img = read_gray(a.image); net, c = load(a.seg); m = clean(predict_mask(net, img, c["size"]))
     Path(a.out).mkdir(parents=True, exist_ok=True); stem = Path(a.image).stem
     write_png(Path(a.out) / f"{stem}_mask.png", m)

@@ -1,15 +1,13 @@
 """Score default and tuned classical methods on the held-back half of the validation images (never test), with bootstrap intervals.
-  python scripts/confirm_classical.py      (run after optimize_classical.py)"""
-import sys
+  python Confirm_traditional.py      (run after Optimize_traditional.py)"""
 from pathlib import Path
 import cv2
 import numpy as np
 import pandas as pd
-sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
-from optimize_classical import load
-from src import traditional_segmentation as T
-from src.metrics import seg_scores
-from src.utils import load_json, load_yaml, save_json
+from Optimize_traditional import load
+import Traditional_segmentation as T
+from Evaluation_matrices import seg_scores
+from Utils import load_json, load_yaml, save_json
 
 if __name__ == "__main__":
     data = load_yaml("configs/dataset.yaml"); S = load_json("results/metrics/classical_search.json"); B = load_json("results/metrics/classical_best.json")

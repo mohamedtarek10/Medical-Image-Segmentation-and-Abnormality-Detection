@@ -1,19 +1,19 @@
 """Test-set evaluation. Thresholds always come from VALIDATION.
-  python -m src.evaluate seg --exp unet            Dice/IoU/... vs CheXmask
-  python -m src.evaluate traditional               same protocol, tuned classical methods (lungs only)
-  python -m src.evaluate ctr --exp unet            cardiomegaly from CTR + heart box vs radiologist box
-  python -m src.evaluate cls                       image-level classification
-  python -m src.evaluate loc                       activation-map localisation vs radiologist boxes
+  python Evaluate.py seg --exp unet            Dice/IoU/... vs CheXmask
+  python Evaluate.py traditional               same protocol, tuned classical methods (lungs only)
+  python Evaluate.py ctr --exp unet            cardiomegaly from CTR + heart box vs radiologist box
+  python Evaluate.py cls                       image-level classification
+  python Evaluate.py loc                       activation-map localisation vs radiologist boxes
 """
 import argparse
 from pathlib import Path
 import cv2
 import numpy as np
 import pandas as pd
-from . import metrics as M
-from .annotations import load_boxes
-from .preprocessing import read_gray, scale_box
-from .utils import load_json, load_yaml, save_json
+import Evaluation_matrices as M
+from Annotations import load_boxes
+from Preprocessing import read_gray, scale_box
+from Utils import load_json, load_yaml, save_json
 
 OUT = Path("results/metrics")
 REGIONS = {"lungs": (1, 2), "heart": (3,)}
@@ -44,7 +44,7 @@ def seg_rows(df, predict, data, lungs_only=False):
 
 
 def evaluate_seg(exp, data):
-    from .inference import load, predict_mask
+    from Inference import load, predict_mask
     net, c = load(exp); d = pd.read_csv(data["seg_manifest"]); d = d[d.split == "test"]
     rows = seg_rows(d, lambda im: predict_mask(net, im, c["size"]), data)
     rows.to_csv(OUT / f"seg_{exp}.csv", index=False)
@@ -54,7 +54,7 @@ def evaluate_seg(exp, data):
 
 
 def evaluate_traditional(data):
-    from .traditional_segmentation import segment_lungs
+    from Traditional_segmentation import segment_lungs
     best = load_json(OUT / "classical_best.json"); d = pd.read_csv(data["seg_manifest"]); d = d[d.split == "test"]; al = []
     for m, b in best.items():
         for variant, params in (("default", b["default_params"]), ("tuned", b["params"])):
@@ -68,7 +68,7 @@ def evaluate_traditional(data):
 
 def ctr_table(predict, df, data, source):
     rows = []
-    from .inference import clean, ctr_from_mask
+    from Inference import clean, ctr_from_mask
     for r in df.itertuples():
         m = clean(predict(r.image)); s = 1024 / m.shape[0]; hb = M.mask_box(m == 3)
         rows.append(dict(image=r.image, patient=r.patient, split=r.split, view=r.view, target=r.Cardiomegaly, source=source, ctr=ctr_from_mask(m),
@@ -98,14 +98,14 @@ def _auc(y, s):
 
 
 def evaluate_ctr(exp, data):
-    from .inference import load, predict_mask
+    from Inference import load, predict_mask
     net, c = load(exp); d = pd.read_csv(data["manifest"]); d = d[d.split != "train"]; cache = Path(data["cache_dir"])
     t = ctr_table(lambda n: predict_mask(net, read_gray(cache / n), c["size"]), d, data, exp)
     t.to_csv(OUT / f"ctr_{exp}.csv", index=False); save_json(ctr_report(t, load_boxes(data["annotations_dir"])), OUT / f"ctr_{exp}.json")
 
 
 def evaluate_cls(data, exp="classifier"):
-    from .inference import load, predict_class
+    from Inference import load, predict_class
     net, c = load(exp); d = pd.read_csv(data["manifest"]); d = d[d.split != "train"].copy()
     P = np.array([predict_class(net, read_gray(Path(data["cache_dir"]) / n), c["size"])[0] for n in d.image])
     for k, t in enumerate(c["targets"]): d["p_" + t] = P[:, k]
@@ -131,7 +131,7 @@ def cam_box(cam, frac=0.5):
 
 def evaluate_loc(data, exp="classifier", frac=0.5):
     """`frac` is fixed in advance: every NIH box lies in the official test set, so there is none to tune on."""
-    from .inference import load, predict_class
+    from Inference import load, predict_class
     net, c = load(exp); b = load_boxes(data["annotations_dir"]); man = pd.read_csv(data["manifest"])
     b = b[b.label.isin(c["targets"]) & b.image.isin(man.image)]; rows = []
     for r in b.itertuples():

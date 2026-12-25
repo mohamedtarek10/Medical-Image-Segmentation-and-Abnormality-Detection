@@ -1,6 +1,6 @@
 """Train segmentation or classification. Resumable, AMP, early stopping.
-  python -m src.train --exp unet            # start
-  python -m src.train --exp unet --resume   # continue from checkpoints/<exp>/last.pt
+  python Train.py --exp unet            # start
+  python Train.py --exp unet --resume   # continue from ModelWeights_Normal/<exp>/last.pt
 """
 import argparse, csv, time
 from pathlib import Path
@@ -8,10 +8,10 @@ import numpy as np
 import pandas as pd
 import torch
 from torch.utils.data import DataLoader
-from .dataset import CLASSES, XrayDataset
-from .losses import SegLoss
-from .models.unet import build_model
-from .utils import load_yaml, save_json, seed_all
+from DataGenerator2D import CLASSES, DataGenerator2D
+from Evaluation_matrices import SegLoss
+from Models import Densenet, segmentation_model
+from Utils import load_yaml, save_json, seed_all
 
 
 def get_config(exp):
@@ -20,9 +20,8 @@ def get_config(exp):
 
 
 def make_net(c):
-    if c["task"] == "segmentation": return build_model(c["model"])
-    from .models.classifier import Classifier
-    return Classifier(len(c["targets"]), c["model"].get("pretrained", True))
+    if c["task"] == "segmentation": return segmentation_model(c["model"])
+    return Densenet(len(c["targets"]), c["model"].get("pretrained", True)).build_model()
 
 
 def loaders(c, data, limit=None):
@@ -34,7 +33,7 @@ def loaders(c, data, limit=None):
             df = pd.read_csv(data["manifest"]); md, tg = None, c["targets"]
         df = df[df.split == split]
         if limit: df = df.sample(min(limit, len(df)), random_state=c["seed"])
-        ds = XrayDataset(df, data["cache_dir"], md, c["size"], tg, c["augment"] if split == "train" else None)
+        ds = DataGenerator2D(df, data["cache_dir"], md, c["size"], tg, c["augment"] if split == "train" else None)
         tr = split == "train"
         out.append(DataLoader(ds, c["batch_size"], shuffle=tr, drop_last=tr, num_workers=c["workers"], pin_memory=True,
                               persistent_workers=c["workers"] > 0))
@@ -76,9 +75,9 @@ def validate(net, dl, c, lossf, dev):
 def run(c, resume=False, limit=None, epochs=None, out=None, data=None):
     seed_all(c["seed"]); dev = "cuda" if torch.cuda.is_available() else "cpu"
     if dev == "cpu": print("WARNING: CUDA unavailable, training on CPU")
-    data = data or load_yaml("configs/dataset.yaml"); out = Path(out or f"checkpoints/{c['exp']}"); out.mkdir(parents=True, exist_ok=True)
+    data = data or load_yaml("configs/dataset.yaml"); out = Path(out or f"ModelWeights_Normal/{c['exp']}"); out.mkdir(parents=True, exist_ok=True)
     tr, va = loaders(c, data, limit); net = make_net(c).to(dev); epochs = epochs or c["epochs"]
-    lossf = (SegLoss(**c["loss"]) if c["task"] == "segmentation" else torch.nn.BCEWithLogitsLoss()).to(dev)
+    lossf = SegLoss(**c["loss"]) if c["task"] == "segmentation" else torch.nn.BCEWithLogitsLoss()
     opt = torch.optim.AdamW(net.parameters(), lr=c["lr"], weight_decay=c["weight_decay"])
     sch = torch.optim.lr_scheduler.ReduceLROnPlateau(opt, "max", factor=0.5, patience=c["lr_patience"])
     scaler = torch.amp.GradScaler(dev, enabled=dev == "cuda"); acc = c.get("accumulate", 1)

@@ -91,7 +91,7 @@ A three-class "background / cardiomegaly / pneumonia" U-Net is rejected: no such
 | **Bayesian (TPE), recommended** | each trial is costly and parameters interact | can settle early on a local optimum |
 | Evolutionary | large budgets, rough objectives | needs many trials |
 
-The recommendation is a prior expectation. `scripts/optimize_classical.py` compares all four at the same maximum budget on k-means, and the report should follow what that shows.
+The recommendation is a prior expectation. `Optimize_traditional.py` compares all four at the same maximum budget on k-means, and the report should follow what that shows.
 
 ## References
 - N. Otsu, "A threshold selection method from gray-level histograms," *IEEE Trans. SMC*, 1979.

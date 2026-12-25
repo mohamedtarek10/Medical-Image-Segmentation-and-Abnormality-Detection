@@ -1,4 +1,4 @@
-"""Figures for the report that need no trained model. Usage: python scripts/make_report_figures.py
+"""Figures for the report that need no trained model. Usage: python report/make_report_figures.py
 Example images come from the TRAIN split, except the box examples (all NIH boxes are in the test set)."""
 import io, sys
 from pathlib import Path
@@ -8,11 +8,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import matplotlib.patheffects as pe
 import matplotlib.pyplot as plt
 from matplotlib.patches import Circle, FancyBboxPatch, Rectangle
-from src import metrics as M, parameter_optimization as O, traditional_segmentation as T, visualization as V
-from src.annotations import load_boxes, load_metadata, rle_decode
-from src.dataset import augment
-from src.preprocessing import clahe, read_gray, resize, scale_box, window
-from src.utils import load_json, load_yaml
+import Evaluation_matrices as M; import Parameter_optimization as O; import Traditional_segmentation as T; import Visualization as V
+from Annotations import load_boxes, load_metadata, rle_decode
+from DataGenerator2D import augment
+from Preprocessing import clahe, read_gray, resize, scale_box, window
+from Utils import load_json, load_yaml
 
 OUT = "report/figures"; cfg = load_yaml("configs/dataset.yaml"); RAW = Path(cfg["images_dir"])
 BLUE, ORANGE, AQUA, YEL = V.SERIES
@@ -78,7 +78,7 @@ def masks_for(names):
 
 
 def tuning(G, mk, names):
-    """Lecture parameter rules and tuned masks; needs scripts/optimize_classical.py to have run."""
+    """Lecture parameter rules and tuned masks; needs Optimize_traditional.py to have run."""
     mt = Path("results/metrics")
     if not (mt / "classical_best.json").exists(): return
     S, B = load_json(mt / "classical_search.json"), load_json(mt / "classical_best.json"); f, (a, b) = plt.subplots(1, 2, figsize=(7.2, 2.7))

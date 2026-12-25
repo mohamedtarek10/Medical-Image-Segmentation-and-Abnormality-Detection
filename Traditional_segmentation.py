@@ -9,7 +9,7 @@ Every method first yields a binary "dark" map, because aerated lung is darker th
 import cv2
 import numpy as np
 from scipy import ndimage as ndi
-from .preprocessing import clahe, window
+from Preprocessing import clahe, window
 
 SIZE = 256
 

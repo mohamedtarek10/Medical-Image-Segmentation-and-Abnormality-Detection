@@ -7,9 +7,9 @@ import pandas as pd
 import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 torch = pytest.importorskip("torch")
-from src import evaluate as E, train
-from src.preprocessing import write_png
-from src.utils import load_json, save_json
+import Evaluate as E; import Train
+from Preprocessing import write_png
+from Utils import load_json, save_json
 
 
 @pytest.fixture()
@@ -29,24 +29,24 @@ def data(tmp_path, monkeypatch):
 
 
 def cfg(**k):
-    c = train.get_config("unet"); c.update(size=128, workers=0, epochs=1, model={"name": "unet", "base": 4, "depth": 3, "num_classes": 4}, **k); return c
+    c = Train.get_config("unet"); c.update(size=128, workers=0, epochs=1, model={"name": "unet", "base": 4, "depth": 3, "num_classes": 4}, **k); return c
 
 
 def test_checkpoint_resume_continues(data, tmp_path):
-    train.run(cfg(), out=tmp_path / "a", data=data); log = train.run(cfg(), resume=True, epochs=2, out=tmp_path / "a", data=data)
+    Train.run(cfg(), out=tmp_path / "a", data=data); log = Train.run(cfg(), resume=True, epochs=2, out=tmp_path / "a", data=data)
     assert [r["epoch"] for r in log] == [0, 1] and (tmp_path / "a/best.pt").exists() and 0 <= log[-1]["score"] <= 1
 
 
 def test_perfect_prediction_scores_one(data):
     d = pd.read_csv(data["seg_manifest"])
-    from src.preprocessing import read_gray
+    from Preprocessing import read_gray
     it = iter(d.image); r = E.seg_rows(d, lambda im: read_gray(Path(data["masks_dir"]) / next(it)), data)
     assert (r[["dice", "iou", "specificity"]] == 1).all().all() and set(r.region) == {"lungs", "heart"}
 
 
 def test_ctr_separates_enlarged_hearts_and_matches_boxes(data):
-    from src.annotations import load_boxes
-    from src.preprocessing import read_gray
+    from Annotations import load_boxes
+    from Preprocessing import read_gray
     d = pd.read_csv(data["manifest"]); d = d[d.split != "train"]
     t = E.ctr_table(lambda n: read_gray(Path(data["masks_dir"]) / n), d, data, "gt"); r = E.ctr_report(t, load_boxes(data["annotations_dir"]))
     assert r["all"]["validation"]["auc"] == 1 and r["heart_box_vs_radiologist"]["mean_iou"] > .95
@@ -58,8 +58,8 @@ def test_traditional_evaluation(data, tmp_path):
 
 
 def test_classifier_reports_and_localisation(data, tmp_path, monkeypatch):
-    from src.models.classifier import Classifier
-    net = Classifier(2, pretrained=False).eval(); monkeypatch.setattr("src.inference.load", lambda e: (net, {"size": 128, "targets": ["Cardiomegaly", "Effusion"]}))
+    from Models import Densenet
+    net = Densenet(2, pretrained=False).build_model().eval(); monkeypatch.setattr("Inference.load", lambda e: (net, {"size": 128, "targets": ["Cardiomegaly", "Effusion"]}))
     E.evaluate_cls(data); E.evaluate_loc(data)
     assert 0 <= load_json(tmp_path / "cls.json")["macro_auc"] <= 1 and load_json(tmp_path / "loc.json")["Cardiomegaly"]["n"] == 6
 
@@ -69,7 +69,7 @@ def test_cam_box_picks_peak_component():
 
 
 def test_figures(tmp_path):
-    from src import visualization as V
+    import Visualization as V
     g = np.full((64, 64), 90, np.uint8); m = np.zeros((64, 64), np.uint8); m[10:40, 5:25] = 1; m[10:40, 40:60] = 2; m[30:50, 25:45] = 3
     log = pd.DataFrame({"epoch": range(5), "train_loss": [5, 4, 3, 2, 1], "val_loss": [5, 4, 3, 3, 3], "dice_heart": [.1, .3, .5, .6, .7], "iou": [.1, .2, .3, .4, .5]})
     out = tmp_path / "f"

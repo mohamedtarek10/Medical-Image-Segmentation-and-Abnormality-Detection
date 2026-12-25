@@ -4,7 +4,7 @@ import cv2
 import numpy as np
 import torch
 from torch.utils.data import Dataset
-from .preprocessing import read_gray, zscore
+from Preprocessing import read_gray, zscore
 
 CLASSES = ("background", "right lung", "left lung", "heart")
 
@@ -26,7 +26,7 @@ def augment(img, mask, rng, p):
     return img, mask
 
 
-class XrayDataset(Dataset):
+class DataGenerator2D(Dataset):
     def __init__(self, df, cache_dir, masks_dir=None, size=512, targets=None, aug=None):
         self.names = df.image.tolist(); self.cache, self.masks = Path(cache_dir), Path(masks_dir) if masks_dir else None
         self.size, self.aug = size, aug

@@ -4,9 +4,9 @@ import numpy as np
 import pandas as pd
 import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from src import metrics as M, traditional_segmentation as T
-from src.annotations import assert_patient_disjoint, rle_decode
-from src.preprocessing import scale_box
+import Evaluation_matrices as M; import Traditional_segmentation as T
+from Annotations import assert_patient_disjoint, rle_decode
+from Preprocessing import scale_box
 
 
 def test_metrics_known_values():

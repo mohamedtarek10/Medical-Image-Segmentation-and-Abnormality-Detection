@@ -1,5 +1,5 @@
 """Fetch only what the project needs. Re-running resumes.
-  python scripts/download_data.py metadata|manifest|images|masks
+  python 'DATA ORGANIZER/download_data.py' metadata|manifest|images|masks
 `images` reads selected members out of the remote zips with HTTP range requests, and checks each CRC.
 """
 import argparse, io, sys, threading, time, zipfile, zlib
@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import requests, yaml
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from src.annotations import load_boxes, load_metadata, select_subset
+from Annotations import load_boxes, load_metadata, select_subset
 
 
 class HttpFile(io.RawIOBase):

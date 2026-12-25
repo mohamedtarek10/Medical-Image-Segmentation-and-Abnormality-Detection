@@ -1,5 +1,5 @@
 """Build the 512 px image cache, decode CheXmask masks, choose segmentation images, write the audit.
-  python scripts/prepare_data.py            # safe to re-run
+  python 'DATA ORGANIZER/prepare_data.py'            # safe to re-run
 """
 import hashlib, sys
 from concurrent.futures import ProcessPoolExecutor
@@ -8,9 +8,9 @@ import cv2
 import numpy as np
 import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from src.annotations import assert_patient_disjoint, rle_decode
-from src.preprocessing import read_gray, resize, write_png
-from src.utils import load_yaml, save_json
+from Annotations import assert_patient_disjoint, rle_decode
+from Preprocessing import read_gray, resize, write_png
+from Utils import load_yaml, save_json
 
 CFG = load_yaml("configs/dataset.yaml")
 

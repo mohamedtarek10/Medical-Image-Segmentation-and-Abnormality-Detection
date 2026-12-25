@@ -5,8 +5,8 @@ Added comparison  : grid, random, Bayesian (TPE) and evolutionary (genetic, NSGA
 """
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
-from .metrics import seg_scores
-from .traditional_segmentation import segment_lungs
+from Evaluation_matrices import seg_scores
+from Traditional_segmentation import segment_lungs
 
 COMMON = {"air": ("int", 0, 40), "sigma": ("float", 0.0, 4.0), "clahe": ("float", 0.0, 4.0), "open_r": ("int", 0, 8), "close_r": ("int", 0, 12)}
 SPACES = {

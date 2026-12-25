@@ -6,7 +6,8 @@ data/raw/
 data/raw_*.log
 data/processed/img512/
 data/processed/masks/
-checkpoints/
+ModelWeights_Normal/*
+!ModelWeights_Normal/README.md
 results/predictions/
 data/annotations/
 ~$*
