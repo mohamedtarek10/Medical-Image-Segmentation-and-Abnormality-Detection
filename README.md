@@ -79,19 +79,60 @@ Use the `torch` kernel. Cells that need missing data or models say what to run i
 ## Run command for every file
 Run from this folder with `conda activate torch`. The sections above give the order to use them in.
 
-### Programs
-| File | Command | Needs |
+### Setup commands
+| Command | What it does |
+|---|---|
+| `conda activate torch` | Switches the terminal to the environment that has PyTorch. Do this first in every new terminal. |
+| `python -m pip install -r requirements.txt` | Installs any missing packages. Needed once. |
+
+### Data commands
+| Command | What it does |
+|---|---|
+| `python "DATA ORGANIZER/download_data.py" metadata` | Downloads the NIH labels, the radiologists' boxes and the official train/test lists (11 MB) into `data/annotations/`. |
+| `python "DATA ORGANIZER/download_data.py" manifest` | Chooses the 9,925 X-rays to use and splits them by patient into train, validation and test. Writes `data/processed/manifest.csv`. Optional, because that file is already in the repository. |
+| `python "DATA ORGANIZER/download_data.py" images` | Downloads those X-rays (about 4 GB) into `data/raw/images/`. Skips the ones you already have. |
+| `python "DATA ORGANIZER/download_data.py" masks` | Downloads the CheXmask lung and heart masks (2.2 GB) as one CSV file and checks that it is not damaged. |
+| `python "DATA ORGANIZER/prepare_data.py"` | Shrinks the X-rays to 512 px, turns the CSV into mask images, picks the segmentation images, and checks for missing, corrupt or duplicate files. |
+
+### Lecture method commands
+| Command | What it does |
+|---|---|
+| `python Optimize_traditional.py` | Searches for the best settings of fixed threshold, Otsu, k-means, mean shift and hierarchical clustering on 60 validation images, then scores them on 60 others. Replaces `classical_best.json` and `classical_search.json` in `results/metrics/`. |
+| `python Optimize_traditional.py --methods kmeans otsu` | The same for the named methods only. The saved results will then contain only those methods. |
+| `python Confirm_traditional.py` | Compares default and tuned settings on the 60 held-back validation images, with confidence intervals. Writes `classical_confirm.json`. |
+
+Options of `Optimize_traditional.py`: `--budget 60` is the number of settings tried per search, `--n 60` the number of images, `--workers 6` the number of parallel processes.
+
+### Training commands
+| Command | What it does |
+|---|---|
+| `python Train.py --exp unet --limit 64 --epochs 1 --out ModelWeights_Normal/bench` | Quick check: trains on 64 images for one pass to show speed and memory use. Its scores mean nothing. |
+| `python Train.py --exp unet` | Trains U-Net to outline the right lung, left lung and heart. |
+| `python Train.py --exp attention_unet` | Trains Attention U-Net on the same task, to compare with U-Net. |
+| `python Train.py --exp classifier` | Trains DenseNet-121 to say whether an X-ray shows cardiomegaly or effusion. |
+| `python Train.py --exp unet --resume` | Continues an interrupted run from its last finished epoch. Works for all three models. |
+
+Each run saves its weights and `log.csv` in `ModelWeights_Normal/<exp>/`, and stops early when the validation score stops improving. Without `--resume`, a new run replaces the earlier one.
+
+### Evaluation commands
+These score on the test images and write to `results/metrics/`.
+
+| Command | What it does | Train first |
 |---|---|---|
-| `DATA ORGANIZER/download_data.py` | `python "DATA ORGANIZER/download_data.py" metadata` (or `manifest`, `images`, `masks`) | internet |
-| `DATA ORGANIZER/prepare_data.py` | `python "DATA ORGANIZER/prepare_data.py"` | downloaded data |
-| `Optimize_traditional.py` | `python Optimize_traditional.py` (options: `--methods kmeans otsu`, `--budget 60`, `--n 60`) | prepared data |
-| `Confirm_traditional.py` | `python Confirm_traditional.py` | tuning results |
-| `Train.py` | `python Train.py --exp unet` (or `attention_unet`, `classifier`; add `--resume` to continue) | prepared data |
-| `Evaluate.py` | `python Evaluate.py seg --exp unet` (or `traditional`, `ctr --exp unet`, `cls`, `loc`) | trained model, except `traditional` |
-| `Inference.py` | `python Inference.py data/raw/images/00000001_000.png --seg unet` | trained model |
-| `Make_notebooks.py` | `python Make_notebooks.py` (replaces all notebooks) | - |
-| `report/make_report_figures.py` | `python report/make_report_figures.py` | downloaded data, tuning results |
-| `report/build_report.py` | `python report/build_report.py` (replaces `report/report.docx`) | figures, tuning results |
+| `python Evaluate.py traditional` | Scores the lecture methods on the lungs (Dice, IoU, precision, recall), with default and tuned settings. | - |
+| `python Evaluate.py seg --exp unet` | Scores U-Net's lung and heart masks the same way. | `unet` |
+| `python Evaluate.py seg --exp attention_unet` | Scores Attention U-Net's masks. | `attention_unet` |
+| `python Evaluate.py ctr --exp unet` | Measures heart width divided by chest width from the masks, and tests how well that detects cardiomegaly. | `unet` |
+| `python Evaluate.py cls` | Tests how well the classifier detects cardiomegaly and effusion (AUC, sensitivity, specificity). | `classifier` |
+| `python Evaluate.py loc` | Checks whether the classifier's heatmaps point to the area the radiologists boxed. | `classifier` |
+| `python Inference.py data/raw/images/00000001_000.png` | Runs one X-ray: saves its mask and a coloured overlay in `results/predictions/`, and prints the heart/chest ratio, plus disease probabilities if the classifier is trained. Add `--seg attention_unet` to use the other network. | `unet` |
+
+### Notebook and report commands
+| Command | What it does |
+|---|---|
+| `python Make_notebooks.py` | Rebuilds all six notebooks and discards any edits made in them. |
+| `python report/make_report_figures.py` | Redraws the report's figures in `report/figures/`. |
+| `python report/build_report.py` | Writes `report/report.docx` again from the saved results and figures. Replaces any edits made in Word. |
 
 `report/docx_lib.py` is used by `build_report.py` and is not run by itself.
 
@@ -136,24 +177,27 @@ python -c "from Utils import load_yaml; print(load_yaml('configs/training.yaml')
 ```
 
 ### Notebooks
-Open them in VS Code with the `torch` kernel, or install Jupyter once with `python -m pip install notebook` and run:
-```powershell
-python -m notebook "dataset analysis.ipynb"
-python -m notebook "traditional segmentation.ipynb"
-python -m notebook "lung heart segmentation_Unet.ipynb"
-python -m notebook "lung heart segmentation_AttentionUnet.ipynb"
-python -m notebook "abnormality detection_Densenet.ipynb"
-python -m notebook "testing.ipynb"
-```
+Open them in VS Code with the `torch` kernel, or install Jupyter once with `python -m pip install notebook` and use these commands. Each one opens the notebook in your browser.
+
+| Command | What the notebook shows |
+|---|---|
+| `python -m notebook "dataset analysis.ipynb"` | Label counts, the patient split, radiologists' boxes, preprocessing and augmentation examples |
+| `python -m notebook "traditional segmentation.ipynb"` | The lecture methods on real X-rays, and the results of their tuning |
+| `python -m notebook "lung heart segmentation_Unet.ipynb"` | U-Net: build, train, training curves, scores and example predictions |
+| `python -m notebook "lung heart segmentation_AttentionUnet.ipynb"` | The same for Attention U-Net |
+| `python -m notebook "abnormality detection_Densenet.ipynb"` | The classifier: build, train, training curves, example predictions with heatmaps |
+| `python -m notebook "testing.ipynb"` | All methods compared on the test set, with good and bad cases |
 
 ### Tests
-```powershell
-python -m pytest -q                              # all
-python -m pytest -q tests/test_core.py           # metrics and lecture methods
-python -m pytest -q tests/test_models.py         # networks and loss
-python -m pytest -q tests/test_optimization.py   # parameter search, needs optuna
-python -m pytest -q tests/test_pipeline.py       # training and evaluation on synthetic data
-```
+These check that the code works. They do not measure how accurate the models are.
+
+| Command | What it does |
+|---|---|
+| `python -m pytest -q` | Runs all tests. |
+| `python -m pytest -q tests/test_core.py` | Checks the metrics, mask decoding, lecture methods and patient split. |
+| `python -m pytest -q tests/test_models.py` | Checks the networks, the loss and augmentation. |
+| `python -m pytest -q tests/test_optimization.py` | Checks the four search strategies. Skipped if `optuna` is missing. |
+| `python -m pytest -q tests/test_pipeline.py` | Runs training, resuming, evaluation and figures on small made-up images. |
 
 ## Data sources
 NIH ChestX-ray14 (Wang et al., 2017) from the Hugging Face copy `alkzar90/NIH-Chest-X-ray-dataset`. CheXmask v1.0.0 (Gaggion et al., 2024), CC-BY 4.0.
