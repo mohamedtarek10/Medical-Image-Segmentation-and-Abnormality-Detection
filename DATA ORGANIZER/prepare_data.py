@@ -1,4 +1,4 @@
-"""Build the 512 px image cache, decode CheXmask masks, choose segmentation images, write the audit.
+"""Build the 512 px images, decode the CheXmask masks, check both, write the audit.
   python 'DATA ORGANIZER/prepare_data.py'            # safe to re-run
 """
 import hashlib, sys
@@ -40,31 +40,16 @@ def write_mask(row):
 
 if __name__ == "__main__":
     for k in ("cache_dir", "masks_dir"): Path(CFG[k]).mkdir(parents=True, exist_ok=True)
-    man = pd.read_csv(CFG["manifest"])
+    man = pd.read_csv(CFG["manifest"]); assert_patient_disjoint(man)
     present = man[[(Path(CFG["images_dir"]) / i).exists() for i in man.image]]
     with ProcessPoolExecutor(6) as ex: res = list(ex.map(cache_image, present.image, chunksize=32))
     r = pd.DataFrame(res, columns=["image", "status", "md5", "std"])
     dup = r[(r.md5 != "") & r.md5.duplicated(keep=False)]
     cols = ["Image Index", "Dice RCA (Mean)", "Left Lung", "Right Lung", "Heart", "Height", "Width"]
-    ok = set(r[r.status != "corrupt"].image)
-    keep = pd.concat([c[c["Image Index"].isin(ok)] for c in pd.read_csv(CFG["chexmask_csv"], usecols=cols, chunksize=4000)])
-    q = keep[["Image Index", "Dice RCA (Mean)"]].rename(columns={"Image Index": "image", "Dice RCA (Mean)": "rca"})
-    good = man.merge(q, on="image")
-    n_all = len(good); good = good[good.rca >= CFG["min_rca"]]
-    # segmentation subset: one image per patient, so 2000 images = 2000 people
-    one = good.sample(frac=1, random_state=CFG["seed"]).drop_duplicates("patient")
-    seg = pd.concat([one[one.split == s].head(n) for s, n in CFG["seg_images"].items()])
-    boxes_test = good[(good.split == "test")]
-    seg = seg.sort_values("image"); assert_patient_disjoint(seg)
-    seg.to_csv(CFG["seg_manifest"], index=False)
-    need = set(seg.image) | set(boxes_test.image)       # test masks also give the reference CTR
-    with ProcessPoolExecutor(6) as ex:
-        areas = list(ex.map(write_mask, keep[keep["Image Index"].isin(need)].to_dict("records"), chunksize=32))
-    empty = [n for n, a in areas if min(a) == 0]
-    good.to_csv("data/processed/chexmask_quality.csv", index=False)
+    keep = pd.concat([c[c["Image Index"].isin(set(man.image))] for c in pd.read_csv(CFG["chexmask_csv"], usecols=cols, chunksize=4000)])
+    with ProcessPoolExecutor(6) as ex: areas = list(ex.map(write_mask, keep.to_dict("records"), chunksize=32))
     audit = dict(manifest=len(man), downloaded=len(present), missing=len(man) - len(present), corrupt=int((r.status == "corrupt").sum()),
                  odd_shape=int(r.status.str.startswith("shape").sum()), exact_duplicates=int(len(dup)), duplicate_images=dup.image.tolist()[:20],
-                 nearly_blank=int((r["std"] < 10).sum()),
-                 with_chexmask=n_all, rca_below_threshold=n_all - len(good), masks_written=len(areas), masks_with_empty_class=len(empty),
-                 seg_split=seg.split.value_counts().to_dict(), seg_cardiomegaly=seg.groupby("split").Cardiomegaly.mean().round(3).to_dict())
+                 nearly_blank=int((r["std"] < 10).sum()), masks_written=len(areas), masks_with_empty_class=sum(min(a) == 0 for _, a in areas),
+                 rca_below_threshold=int((keep["Dice RCA (Mean)"] < CFG["min_rca"]).sum()), split=man.split.value_counts().to_dict())
     save_json(audit, "results/metrics/data_audit.json"); print(audit)

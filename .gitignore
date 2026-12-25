@@ -9,5 +9,5 @@ data/processed/masks/
 ModelWeights_Normal/*
 !ModelWeights_Normal/README.md
 results/predictions/
-data/annotations/
+data/unused/
 ~$*

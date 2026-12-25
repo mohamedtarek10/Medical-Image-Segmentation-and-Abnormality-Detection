@@ -11,7 +11,7 @@ from Utils import load_json, load_yaml, save_json
 
 if __name__ == "__main__":
     data = load_yaml("configs/dataset.yaml"); S = load_json("results/metrics/classical_search.json"); B = load_json("results/metrics/classical_best.json")
-    d = pd.read_csv(data["seg_manifest"]); assert d.patient.is_unique, "one image per patient is assumed by the bootstrap"
+    d = pd.read_csv(data["manifest"]); assert d.patient.is_unique, "one image per patient is assumed by the bootstrap"
     d = d[d.split == "val"].sample(frac=1, random_state=data["seed"]).iloc[S["n_tune"]:S["n_tune"] + S["n_confirm"]]; im, gt = load(d, data)
     ix = np.random.default_rng(data["seed"]).integers(0, len(d), (1000, len(d))); ci = lambda v: np.percentile(v[ix].mean(1), [2.5, 97.5]).tolist(); out, tuned = {}, {}
     for m, b in B.items():

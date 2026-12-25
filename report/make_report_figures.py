@@ -1,20 +1,18 @@
 """Figures for the report that need no trained model. Usage: python report/make_report_figures.py
-Example images come from the TRAIN split, except the box examples (all NIH boxes are in the test set)."""
-import io, sys
+Example images come from the TRAIN split. Needs prepared data."""
+import sys
 from pathlib import Path
 import numpy as np
 import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import matplotlib.patheffects as pe
 import matplotlib.pyplot as plt
 from matplotlib.patches import Circle, FancyBboxPatch, Rectangle
-import Evaluation_matrices as M; import Parameter_optimization as O; import Traditional_segmentation as T; import Visualization as V
-from Annotations import load_boxes, load_metadata, rle_decode
+import Parameter_optimization as O; import Traditional_segmentation as T; import Visualization as V
 from DataGenerator2D import augment
-from Preprocessing import clahe, read_gray, resize, scale_box, window
+from Preprocessing import clahe, read_gray, resize, window
 from Utils import load_json, load_yaml
 
-OUT = "report/figures"; cfg = load_yaml("configs/dataset.yaml"); RAW = Path(cfg["images_dir"])
+OUT = "report/figures"; cfg = load_yaml("configs/dataset.yaml"); IMG, MSK = Path(cfg["cache_dir"]), Path(cfg["masks_dir"])
 BLUE, ORANGE, AQUA, YEL = V.SERIES
 
 
@@ -31,13 +29,11 @@ def blank(w, h, x, y):
 
 def pipeline():
     f, a = blank(7.2, 4.3, 12, 7.2); L = "#cce3fd"
-    box(a, .1, 5.7, 3.4, 1.2, "NIH ChestX-ray14\n9,925 images selected"); box(a, 4.3, 5.7, 3.4, 1.2, "Preprocessing\n512 px, contrast, scaling"); box(a, 8.5, 5.7, 3.4, 1.2, "Patient-level split\ntrain / validation / test")
-    arrow(a, (3.5, 6.3), (4.3, 6.3)); arrow(a, (7.7, 6.3), (8.5, 6.3))
-    for x, t in ((.1, "Lecture 8 clustering\nlungs only"), (4.3, "U-Net / Attention U-Net\nlungs + heart"), (8.5, "DenseNet-121\nimage-level labels")): box(a, x, 3.5, 3.4, 1.2, t, L, BLUE); 
-    a.plot([1.8, 10.2], [5.2, 5.2], color=V.INK2, lw=1.2); a.plot([10.2, 10.2], [5.7, 5.2], color=V.INK2, lw=1.2)
-    for x in (1.8, 6, 10.2): arrow(a, (x, 5.2), (x, 4.7))
-    for x, t in ((.1, "Dice, IoU against\nCheXmask"), (4.3, "Dice, IoU; heart width /\nchest width = CTR"), (8.5, "Probability +\nactivation map")): box(a, x, 1.8, 3.4, 1.1, t); arrow(a, (x + 1.7, 3.5), (x + 1.7, 2.9))
-    for x, t in ((.1, "SEGMENTATION\nCOMPARISON"), (4.3, "CARDIOMEGALY\nby measurement"), (8.5, "CARDIOMEGALY, EFFUSION\nclassification, localisation")): box(a, x, .1, 3.4, 1.1, t, "#efefef", fs=7.6); arrow(a, (x + 1.7, 1.8), (x + 1.7, 1.2))
+    box(a, .1, 5.7, 3.4, 1.2, "NIH ChestX-ray14\n2,800 patients"); box(a, 4.3, 5.7, 3.4, 1.2, "Preprocessing\n512 px, contrast, scaling"); box(a, 8.5, 5.7, 3.4, 1.2, "Patient-level split\ntrain / validation / test")
+    arrow(a, (3.5, 6.3), (4.3, 6.3)); arrow(a, (7.7, 6.3), (8.5, 6.3)); a.plot([2.9, 10.2], [5.2, 5.2], color=V.INK2, lw=1.2); a.plot([10.2, 10.2], [5.7, 5.2], color=V.INK2, lw=1.2)
+    for x, m, o in ((1, "Lecture 8 clustering\n5 methods", "Lung mask"), (7, "U-Net\nattention gates off or on", "Right lung, left lung\nand heart masks")):
+        c = x + 1.9; box(a, x, 3.5, 3.8, 1.2, m, L, BLUE); box(a, x, 1.8, 3.8, 1.1, o); arrow(a, (c, 5.2), (c, 4.7)); arrow(a, (c, 3.5), (c, 2.9)); arrow(a, (c, 1.8), (c, 1.2))
+    box(a, 1, .1, 9.8, 1.1, "Same test images and metrics (Dice, IoU, precision, recall)\nagainst the CheXmask reference", "#efefef")
     V.save(f, "pipeline", OUT)
 
 
@@ -65,18 +61,6 @@ def overlap():
     f.tight_layout(); V.save(f, "overlap", OUT)
 
 
-def masks_for(names):
-    """Reads needed rows from the CheXmask CSV; works while that file is still downloading (.part)."""
-    src = Path(cfg["chexmask_csv"]); src = src if src.exists() else Path(str(src) + ".part"); raw = src.open("rb").read(500_000_000); d = pd.read_csv(io.BytesIO(raw[:raw.rfind(b"\n") + 1]))
-    out = {}
-    for r in d[d["Image Index"].isin(names) & (d["Dice RCA (Mean)"] >= cfg["min_rca"])].to_dict("records"):
-        m = np.zeros((1024, 1024), np.uint8)
-        for k, c in ((1, "Right Lung"), (2, "Left Lung"), (3, "Heart")): m[rle_decode(r[c], (1024, 1024)) > 0] = k
-        out[r["Image Index"]] = resize(m, 512, mask=True)
-        if len(out) >= 40: break
-    return out
-
-
 def tuning(G, mk, names):
     """Lecture parameter rules and tuned masks; needs Optimize_traditional.py to have run."""
     mt = Path("results/metrics")
@@ -92,17 +76,10 @@ def tuning(G, mk, names):
 
 if __name__ == "__main__":
     pipeline(); unet(); overlap()
-    man = pd.read_csv(cfg["manifest"]); meta = load_metadata(cfg["annotations_dir"]); L = meta.labels.str.get_dummies("|").sum().drop("No Finding").sort_values(ascending=False)
-    V.bars({k.replace("_", " "): v for k, v in L.items()}, "images", "Images per finding in the full NIH dataset", "labels", fmt="{:,.0f}", root=OUT)
-    b = load_boxes(cfg["annotations_dir"]); rows, bx = [], {}
-    for i, t in enumerate(cfg["targets"]):
-        s = b[(b.label == t) & b.image.isin(man.image)].head(4); rows.append([resize(read_gray(RAW / n), 512) for n in s.image])
-        for j, r in enumerate(s.itertuples()): bx[i, j] = [scale_box((r.x, r.y, r.w, r.h))]
-    V.panels(rows, [""] * 4, "boxes", cfg["targets"], bx, legend=False, root=OUT)
-    tr = man[(man.split == "train") & (man["view"] == "PA")]; mk = masks_for(set(tr.image)); tr = tr[tr.image.isin(mk)]; names = tr.image.tolist(); print("masks", len(mk))
-    G = {n: resize(read_gray(RAW / n), 512) for n in names}
+    tr = pd.read_csv(cfg["manifest"]); names = tr[(tr.split == "train") & (tr["view"] == "PA")].image.head(4).tolist()
+    G, mk = {n: read_gray(IMG / n) for n in names}, {n: read_gray(MSK / n) for n in names}
     a = names[:3]; V.panels([[G[n], window(G[n]), clahe(window(G[n])), (G[n], mk[n])] for n in a], ["original", "windowed", "CLAHE", "CheXmask reference"], "preprocessing", root=OUT)
-    rng = np.random.default_rng(3); p = load_yaml("configs/training.yaml")["segmentation"]["augment"]; n = names[0]
+    rng = np.random.default_rng(3); p = load_yaml("configs/training.yaml")["augment"]; n = names[0]
     V.panels([[(G[n], mk[n])] + [augment(G[n], mk[n], rng, p) for _ in range(3)]], ["original", "augmented 1", "augmented 2", "augmented 3"], "augmentation", root=OUT)
     x = window(resize(G[n], 256)); body = T.body_region(x, 15); w = T.within_group_variance(x[body]); w[~np.isfinite(w)] = np.nan; t = T.otsu_threshold(x[body])
     f, (q, r) = plt.subplots(1, 2, figsize=(7.2, 2.6)); q.bar(np.arange(256), np.bincount(x[body], minlength=256), width=1, color=BLUE); r.plot(w, color=BLUE, lw=2)
@@ -112,10 +89,4 @@ if __name__ == "__main__":
     for n in names[:4]:
         i = resize(G[n], 256); R.append([(i, np.isin(resize(mk[n], 256, mask=True), (1, 2)).astype(np.uint8))] + [(i, T.segment_lungs(i, m, {**O.DEFAULTS[m], **O.DEFAULT_COMMON}).astype(np.uint8)) for m in T.METHODS])
     V.panels(R, ["reference", "fixed T", "Otsu", "k-means", "mean shift", "hierarchical"], "classical", legend=False, root=OUT)
-    c = tr[tr.Cardiomegaly == 1].image.tolist()[:1] + tr[tr.labels == "No Finding"].image.tolist()[:1]; f, ax = plt.subplots(1, 2, figsize=(6.4, 3.4))
-    for z, n in zip(ax, c):
-        m = mk[n]; z.imshow(V.overlay(G[n], m)); z.axis("off"); h, l = M.mask_box(m == 3), M.mask_box((m == 1) | (m == 2))
-        for (bb, yy, s) in ((h, h[1] + h[3] / 2, "heart"), (l, min(l[1] + l[3] + 14, 500), "chest")): z.annotate("", (bb[0], yy), (bb[0] + bb[2], yy), arrowprops=dict(arrowstyle="<->", color="black" if s == "chest" and yy > 480 else "white", lw=1.8, shrinkA=0, shrinkB=0)); z.text(bb[0] + bb[2] / 2, yy - 7, s, color="white", ha="center", fontsize=8, path_effects=[pe.withStroke(linewidth=2, foreground="black")])
-        z.set_title(f"{'Cardiomegaly' if n == c[0] else 'No Finding'} label: CTR {M.cardiothoracic_ratio((m == 1) | (m == 2), m == 3):.2f}")
-    f.tight_layout(); V.save(f, "ctr", OUT)
     tuning(G, mk, names[:4])

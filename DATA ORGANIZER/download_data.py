@@ -1,13 +1,11 @@
 """Fetch only what the project needs. Re-running resumes.
-  python 'DATA ORGANIZER/download_data.py' metadata|manifest|images|masks
+  python 'DATA ORGANIZER/download_data.py' images|masks
 `images` reads selected members out of the remote zips with HTTP range requests, and checks each CRC.
 """
 import argparse, io, sys, threading, time, zipfile, zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import requests, yaml
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from Annotations import load_boxes, load_metadata, select_subset
 
 
 class HttpFile(io.RawIOBase):
@@ -123,17 +121,9 @@ def stream(url, dst):
 
 
 if __name__ == "__main__":
-    a = argparse.ArgumentParser(); a.add_argument("what", choices=["metadata", "manifest", "images", "masks"])
+    a = argparse.ArgumentParser(); a.add_argument("what", choices=["images", "masks"])
     a.add_argument("--workers", type=int, default=12); a = a.parse_args()
     cfg = yaml.safe_load(open("configs/dataset.yaml"))
-    if a.what == "metadata":
-        for f in ("BBox_List_2017.csv", "Data_Entry_2017_v2020.csv", "test_list.txt", "train_val_list.txt"):
-            stream(f"{cfg['hf_base']}/{f}", Path(cfg["annotations_dir"]) / f)
-    elif a.what == "manifest":
-        m = select_subset(load_metadata(cfg["annotations_dir"]), load_boxes(cfg["annotations_dir"]), cfg)
-        m.to_csv(cfg["manifest"], index=False)
-        print(m.groupby("split").agg(images=("image", "size"), patients=("patient", "nunique"), cardiomegaly=("Cardiomegaly", "sum"),
-                                     effusion=("Effusion", "sum"), PA=("view", lambda v: round((v == "PA").mean(), 3))))
-    elif a.what == "images": images(cfg, a.workers)
-    else: 
+    if a.what == "images": images(cfg, a.workers)
+    else:
         stream(cfg["chexmask_mirror"], cfg["chexmask_csv"]); verify(cfg["chexmask_csv"], cfg["chexmask_sha256"])

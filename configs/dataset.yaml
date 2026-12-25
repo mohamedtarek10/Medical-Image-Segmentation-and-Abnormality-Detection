@@ -1,22 +1,14 @@
-# Data selection. Everything here is deterministic given `seed`.
+# The images and their train/val/test split are listed in the manifest file.
 seed: 42
-annotations_dir: data/annotations
 images_dir: data/raw/images
 chexmask_csv: data/raw/ChestX-Ray8.csv
 masks_dir: data/processed/masks
 cache_dir: data/processed/img512
 manifest: data/processed/manifest.csv
-seg_manifest: data/processed/seg_manifest.csv
 hf_base: https://huggingface.co/datasets/alkzar90/NIH-Chest-X-ray-dataset/resolve/main/data
 # Byte-identical mirror of PhysioNet's file (PhysioNet served ~10 KB/s). The hash is PhysioNet's published SHA-256.
 chexmask_mirror: https://huggingface.co/datasets/ming0100/chexmask/resolve/main/OriginalResolution/ChestX-Ray8.csv
 chexmask_sha256: 48766ab0268235d63666bb2bacbd9f642b33fce7c1be40b9e1ecb381605545fa
 chexmask_url: https://physionet.org/files/chexmask-cxr-segmentation-data/1.0.0/OriginalResolution/ChestX-Ray8.csv
-targets: [Cardiomegaly, Effusion]
-n_effusion: {trainval: 2400, test: 1100}     # images with Effusion and no Cardiomegaly
-n_normal: {trainval: 2600, test: 1200}       # "No Finding", matched on view position (PA/AP)
-val_fraction: 0.15                           # of official train_val PATIENTS
-min_age: 18                                  # CTR norms are for adults
 cache_size: 512
 min_rca: 0.7                                 # CheXmask quality threshold (Dice RCA, mean)
-seg_images: {train: 2000, val: 300, test: 500}

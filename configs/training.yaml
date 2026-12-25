@@ -1,22 +1,15 @@
+# classes: 0 background, 1 right lung, 2 left lung, 3 heart (mutually exclusive -> softmax)
+# attention gates are switched on with `python Train.py --attention`
+model: {NUM_CLASSES: 4, base: 32}
 seed: 42
 workers: 4
-segmentation:
-  size: 512
-  batch_size: 4
-  accumulate: 1
-  epochs: 50
-  patience: 8
-  lr: 1.0e-4
-  lr_patience: 3
-  weight_decay: 1.0e-4
-  loss: {w_ce: 1.0, w_dice: 1.0}
-  augment: {rotate: 10, scale: 0.1, shift: 0.05, gamma: 0.3, contrast: 0.2}
-classification:
-  size: 384
-  batch_size: 16
-  epochs: 15
-  patience: 4
-  lr: 1.0e-4
-  lr_patience: 1
-  weight_decay: 1.0e-4
-  augment: {rotate: 7, scale: 0.08, shift: 0.04, gamma: 0.2, contrast: 0.2}
+size: 512
+batch_size: 4
+accumulate: 1
+epochs: 50
+patience: 8
+lr: 1.0e-4
+lr_patience: 3
+weight_decay: 1.0e-4
+loss: {w_ce: 1.0, w_dice: 1.0}
+augment: {rotate: 10, scale: 0.1, shift: 0.05, gamma: 0.3, contrast: 0.2}

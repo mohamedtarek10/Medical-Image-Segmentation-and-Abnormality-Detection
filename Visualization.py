@@ -4,7 +4,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.patches import Patch, Rectangle
+from matplotlib.patches import Patch
 
 COLORS = {1: "#257de0", 2: "#f47230", 3: "#00b894"}; NAMES = {1: "right lung", 2: "left lung", 3: "heart"}
 SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600"]; INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
@@ -26,9 +26,8 @@ def overlay(img, mask, alpha=0.38):
     return out.astype(np.uint8)
 
 
-def panels(rows, titles, name=None, row_labels=None, boxes=None, legend=True, **kw):
-    """rows: list of lists of images. An item is a gray image, or (gray, label mask) to overlay.
-    boxes: {(row, col): [(x, y, w, h), ...]} in that panel's pixels."""
+def panels(rows, titles, name=None, row_labels=None, legend=True, **kw):
+    """rows: list of lists of images. An item is a gray image, or (gray, label mask) to overlay."""
     r, c = len(rows), max(map(len, rows)); fig, ax = plt.subplots(r, c, figsize=(2.3 * c, 2.4 * r + .3), squeeze=False)
     for i, row in enumerate(rows):
         for a in ax[i, len(row):]: a.axis("off")          # rows may have different lengths
@@ -37,7 +36,6 @@ def panels(rows, titles, name=None, row_labels=None, boxes=None, legend=True, **
             for s in a.spines.values(): s.set_visible(False)
             if i == 0: a.set_title(titles[j])
             if j == 0 and row_labels: a.set_ylabel(row_labels[i], color=INK)
-            for b in (boxes or {}).get((i, j), []): a.add_patch(Rectangle(b[:2], b[2], b[3], fill=False, ec="#f2a600", lw=1.6))
     if legend: fig.legend(handles=[Patch(color=COLORS[k], label=NAMES[k]) for k in COLORS], loc="lower center", ncol=3)
     fig.tight_layout(rect=(0, .05 if legend else 0, 1, 1))
     return save(fig, name, **kw) if name else fig
@@ -64,18 +62,9 @@ def bars(values, xlabel, title, name=None, errors=None, fmt="{:.3f}", **kw):
     return save(fig, name, **kw) if name else fig
 
 
-def confusion(rep, title, name=None, **kw):
-    m = np.array([[rep["tn"], rep["fp"]], [rep["fn"], rep["tp"]]]); fig, a = plt.subplots(figsize=(3, 2.8)); q = m / m.sum(1, keepdims=True)
-    a.imshow(q, cmap=matplotlib.colors.LinearSegmentedColormap.from_list("b", ["#ffffff", "#1757ac"]), vmin=0, vmax=1); a.grid(False)
-    for i in range(2):
-        for j in range(2): a.text(j, i, f"{m[i, j]}\n{q[i, j]:.0%}", ha="center", va="center", color="white" if q[i, j] > .5 else INK)
-    a.set_xticks([0, 1], ["negative", "positive"]); a.set_yticks([0, 1], ["negative", "positive"]); a.set(xlabel="predicted", ylabel="NIH label"); a.set_title(title, loc="left")
-    return save(fig, name, **kw) if name else fig
-
-
 def training_curves(log, title, name, **kw):
     """Loss and score are different scales, so they get separate panels, never a second axis."""
-    cols = [c for c in log if c.startswith(("dice_", "auc_"))] + (["iou"] if "iou" in log else []); fig, (a, b) = plt.subplots(1, 2, figsize=(9, 3.2)); e = log.epoch + 1
+    cols = [c for c in log if c.startswith("dice_")] + (["iou"] if "iou" in log else []); fig, (a, b) = plt.subplots(1, 2, figsize=(9, 3.2)); e = log.epoch + 1
     for k, c in zip(("train_loss", "val_loss"), SERIES): a.plot(e, log[k], color=c, lw=2, label=k.replace("_", " "))
     for k, c in zip(cols, SERIES): b.plot(e, log[k], color=c, lw=2, label=k.replace("_", " "))
     a.set(xlabel="epoch", ylabel="loss"); b.set(xlabel="epoch", ylabel="validation score"); a.legend(); b.legend(); a.set_title(title, loc="left"); fig.tight_layout()

@@ -1,6 +1,7 @@
-"""Train segmentation or classification. Resumable, AMP, early stopping.
-  python Train.py --exp unet            # start
-  python Train.py --exp unet --resume   # continue from ModelWeights_Normal/<exp>/last.pt
+"""Train the U-Net that segments lungs and heart. Resumable, AMP, early stopping.
+  python Train.py                # plain U-Net, saved in ModelWeights_Normal/unet
+  python Train.py --attention    # with attention gates, saved in ModelWeights_Normal/unet_attention
+  python Train.py --resume       # continue an interrupted run (add --attention for that version)
 """
 import argparse, csv, time
 from pathlib import Path
@@ -10,31 +11,23 @@ import torch
 from torch.utils.data import DataLoader
 from DataGenerator2D import CLASSES, DataGenerator2D
 from Evaluation_matrices import SegLoss
-from Models import Densenet, segmentation_model
+from Models import Unet
 from Utils import load_yaml, save_json, seed_all
 
 
-def get_config(exp):
-    base, e = load_yaml("configs/training.yaml"), load_yaml("configs/experiments.yaml")[exp]
-    return {**base[e["task"]], **e, "seed": base["seed"], "workers": base["workers"], "exp": exp}
-
-
-def make_net(c):
-    if c["task"] == "segmentation": return segmentation_model(c["model"])
-    return Densenet(len(c["targets"]), c["model"].get("pretrained", True)).build_model()
+def get_config(attention=False):
+    """Settings from configs/training.yaml. The name decides the folder in ModelWeights_Normal/."""
+    c = load_yaml("configs/training.yaml"); c["model"] = {**c["model"], "attention": attention}
+    return {**c, "exp": "unet_attention" if attention else "unet"}
 
 
 def loaders(c, data, limit=None):
     out = []
     for split in ("train", "val"):
-        if c["task"] == "segmentation":
-            df = pd.read_csv(data["seg_manifest"]); md, tg = data["masks_dir"], None
-        else:
-            df = pd.read_csv(data["manifest"]); md, tg = None, c["targets"]
-        df = df[df.split == split]
+        df = pd.read_csv(data["manifest"]); df = df[df.split == split]
         if limit: df = df.sample(min(limit, len(df)), random_state=c["seed"])
-        ds = DataGenerator2D(df, data["cache_dir"], md, c["size"], tg, c["augment"] if split == "train" else None)
         tr = split == "train"
+        ds = DataGenerator2D(df, data["cache_dir"], data["masks_dir"], c["size"], c["augment"] if tr else None)
         out.append(DataLoader(ds, c["batch_size"], shuffle=tr, drop_last=tr, num_workers=c["workers"], pin_memory=True,
                               persistent_workers=c["workers"] > 0))
     return out
@@ -46,29 +39,16 @@ def hard_dice(p, t):
 
 
 @torch.no_grad()
-def validate(net, dl, c, lossf, dev):
-    net.eval(); tot = n = 0; inter = None; ys, ps = [], []
+def validate(net, dl, lossf, dev):
+    net.eval(); tot = n = 0; dice = []
     for b in dl:
-        x = b["image"].to(dev, non_blocking=True)
-        y = b["mask" if c["task"] == "segmentation" else "y"].to(dev, non_blocking=True)
+        x, y = b["image"].to(dev, non_blocking=True), b["mask"].to(dev, non_blocking=True)
         with torch.autocast(dev, dtype=torch.float16, enabled=dev == "cuda"): o = net(x)
-        tot += float(lossf(o.float(), y)) * len(x); n += len(x)
-        if c["task"] == "segmentation":
-            p = o.argmax(1)
-            d = torch.stack([hard_dice(p == k, y == k) for k in range(1, o.shape[1])], 1)
-            inter = d if inter is None else torch.cat([inter, d])
-        else:
-            ys.append(y.cpu()); ps.append(o.float().sigmoid().cpu())
-    m = {"val_loss": tot / n}
-    if c["task"] == "segmentation":
-        for k, v in enumerate(inter.mean(0).tolist(), 1): m["dice_" + CLASSES[k].replace(" ", "_")] = v
-        iou = inter / (2 - inter)
-        m["iou"] = float(iou.mean()); m["score"] = float(inter.mean())
-    else:
-        from sklearn.metrics import roc_auc_score
-        y, p = torch.cat(ys).numpy(), torch.cat(ps).numpy()
-        for k, t in enumerate(c["targets"]): m["auc_" + t] = roc_auc_score(y[:, k], p[:, k])
-        m["score"] = float(np.mean([m["auc_" + t] for t in c["targets"]]))
+        tot += float(lossf(o.float(), y)) * len(x); n += len(x); p = o.argmax(1)
+        dice.append(torch.stack([hard_dice(p == k, y == k) for k in range(1, o.shape[1])], 1))
+    d = torch.cat(dice); m = {"val_loss": tot / n}
+    for k, v in enumerate(d.mean(0).tolist(), 1): m["dice_" + CLASSES[k].replace(" ", "_")] = v
+    m["iou"] = float((d / (2 - d)).mean()); m["score"] = float(d.mean())
     return m
 
 
@@ -76,8 +56,8 @@ def run(c, resume=False, limit=None, epochs=None, out=None, data=None):
     seed_all(c["seed"]); dev = "cuda" if torch.cuda.is_available() else "cpu"
     if dev == "cpu": print("WARNING: CUDA unavailable, training on CPU")
     data = data or load_yaml("configs/dataset.yaml"); out = Path(out or f"ModelWeights_Normal/{c['exp']}"); out.mkdir(parents=True, exist_ok=True)
-    tr, va = loaders(c, data, limit); net = make_net(c).to(dev); epochs = epochs or c["epochs"]
-    lossf = SegLoss(**c["loss"]) if c["task"] == "segmentation" else torch.nn.BCEWithLogitsLoss()
+    tr, va = loaders(c, data, limit); net = Unet(**c["model"]).build_model().to(dev); epochs = epochs or c["epochs"]
+    lossf = SegLoss(**c["loss"])
     opt = torch.optim.AdamW(net.parameters(), lr=c["lr"], weight_decay=c["weight_decay"])
     sch = torch.optim.lr_scheduler.ReduceLROnPlateau(opt, "max", factor=0.5, patience=c["lr_patience"])
     scaler = torch.amp.GradScaler(dev, enabled=dev == "cuda"); acc = c.get("accumulate", 1)
@@ -92,8 +72,7 @@ def run(c, resume=False, limit=None, epochs=None, out=None, data=None):
         net.train(); t0 = time.time(); tot = n = 0
         if dev == "cuda": torch.cuda.reset_peak_memory_stats()
         for i, b in enumerate(tr):
-            x = b["image"].to(dev, non_blocking=True)
-            y = b["mask" if c["task"] == "segmentation" else "y"].to(dev, non_blocking=True)
+            x, y = b["image"].to(dev, non_blocking=True), b["mask"].to(dev, non_blocking=True)
             with torch.autocast(dev, dtype=torch.float16, enabled=dev == "cuda"): o = net(x)
             loss = lossf(o.float(), y)
             if not torch.isfinite(loss): raise RuntimeError(f"non-finite loss at epoch {ep} step {i}")
@@ -103,7 +82,7 @@ def run(c, resume=False, limit=None, epochs=None, out=None, data=None):
                 scaler.step(opt); scaler.update(); opt.zero_grad(set_to_none=True)
             tot += float(loss.detach()) * len(x); n += len(x)
         t_train = time.time() - t0
-        m = validate(net, va, c, lossf, dev); sch.step(m["score"])
+        m = validate(net, va, lossf, dev); sch.step(m["score"])
         row = {"epoch": ep, "train_loss": tot / n, **m, "lr": opt.param_groups[0]["lr"], "train_s": t_train, "epoch_s": time.time() - t0,
                "img_per_s": n / t_train, "gpu_gb": torch.cuda.max_memory_allocated() / 2 ** 30 if dev == "cuda" else 0}
         log.append(row); better = m["score"] > best + 1e-4
@@ -121,6 +100,6 @@ def run(c, resume=False, limit=None, epochs=None, out=None, data=None):
 
 
 if __name__ == "__main__":
-    a = argparse.ArgumentParser(); a.add_argument("--exp", required=True); a.add_argument("--resume", action="store_true")
+    a = argparse.ArgumentParser(); a.add_argument("--attention", action="store_true", help="turn the attention gates on"); a.add_argument("--resume", action="store_true")
     a.add_argument("--limit", type=int); a.add_argument("--epochs", type=int); a.add_argument("--out"); a = a.parse_args()
-    run(get_config(a.exp), a.resume, a.limit, a.epochs, a.out)
+    run(get_config(a.attention), a.resume, a.limit, a.epochs, a.out)

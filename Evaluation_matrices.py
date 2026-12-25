@@ -1,4 +1,4 @@
-"""Segmentation, box and classification metrics, and the training loss.
+"""Segmentation metrics and the training loss.
 
 All segmentation scores are computed per image from the confusion counts of HARD
 masks, then averaged. They are bounded in [0, 1] by construction.
@@ -22,44 +22,6 @@ def seg_scores(pred, gt) -> dict:
     tp, fp, fn, tn = confusion(pred, gt)
     return dict(dice=_div(2 * tp, 2 * tp + fp + fn), iou=_div(tp, tp + fp + fn), precision=_div(tp, tp + fp),
                 recall=_div(tp, tp + fn), specificity=_div(tn, tn + fp))
-
-
-def mask_box(m):
-    """Tight x, y, w, h, or None when empty."""
-    ys, xs = np.where(m)
-    return None if len(xs) == 0 else (int(xs.min()), int(ys.min()), int(xs.max() - xs.min() + 1), int(ys.max() - ys.min() + 1))
-
-
-def box_iou(a, b):
-    ix = max(0, min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0]))
-    iy = max(0, min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1]))
-    i = ix * iy
-    u = a[2] * a[3] + b[2] * b[3] - i
-    return i / u if u else 0.0
-
-
-def cardiothoracic_ratio(lungs, heart):
-    """Max horizontal heart extent / max horizontal lung-field extent (thoracic width proxy).
-
-    Both are horizontal, so any left-right rescaling of the image cancels.
-    """
-    h, l = mask_box(heart), mask_box(lungs)
-    return float("nan") if h is None or l is None else h[2] / l[2]
-
-
-def binary_report(y, score, thr) -> dict:
-    from sklearn.metrics import average_precision_score, roc_auc_score
-    y = np.asarray(y).astype(int); score = np.asarray(score, float); p = score >= thr
-    tp = int((p & (y == 1)).sum()); fp = int((p & (y == 0)).sum()); fn = int((~p & (y == 1)).sum()); tn = int((~p & (y == 0)).sum())
-    pr, se = _div(tp, tp + fp), _div(tp, tp + fn)
-    return dict(n=len(y), positives=int(y.sum()), auc=roc_auc_score(y, score), ap=average_precision_score(y, score), threshold=float(thr),
-                precision=pr, sensitivity=se, specificity=_div(tn, tn + fp), f1=_div(2 * tp, 2 * tp + fp + fn), tp=tp, fp=fp, fn=fn, tn=tn)
-
-
-def youden_threshold(y, score):
-    from sklearn.metrics import roc_curve
-    f, t, th = roc_curve(y, score)
-    return float(th[1:][np.argmax((t - f)[1:])])
 
 
 def patient_bootstrap(values_fn, patients, n=1000, seed=42):

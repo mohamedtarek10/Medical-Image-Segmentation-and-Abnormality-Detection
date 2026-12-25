@@ -6,7 +6,6 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import Evaluation_matrices as M; import Traditional_segmentation as T
 from Annotations import assert_patient_disjoint, rle_decode
-from Preprocessing import scale_box
 
 
 def test_metrics_known_values():
@@ -22,14 +21,6 @@ def test_metrics_reject_broadcast():
 
 def test_empty_masks():
     z = np.zeros((3, 3)); assert M.seg_scores(z, z)["dice"] == 1 and M.seg_scores(z, np.ones((3, 3)))["dice"] == 0
-
-
-def test_boxes_and_ctr():
-    l = np.zeros((100, 100), bool); h = l.copy(); l[10:90, 10:90] = 1; h[50:80, 30:70] = 1
-    assert M.mask_box(h) == (30, 50, 40, 30) and M.cardiothoracic_ratio(l, h) == 0.5
-    assert np.isnan(M.cardiothoracic_ratio(l, h * 0))
-    assert M.box_iou((0, 0, 10, 10), (5, 0, 10, 10)) == pytest.approx(1 / 3) and M.box_iou((0, 0, 1, 1), (5, 5, 1, 1)) == 0
-    assert scale_box((100, 200, 50, 60)) == (50, 100, 25, 30)
 
 
 def test_rle_roundtrip():

@@ -1,6 +1,6 @@
 # Trained weights
 
-`python Train.py --exp <name>` writes one folder here per model: `unet`, `attention_unet`, `classifier`.
+`python Train.py` writes the folder `unet`; `python Train.py --attention` writes `unet_attention`.
 
 | File | Content |
 |---|---|

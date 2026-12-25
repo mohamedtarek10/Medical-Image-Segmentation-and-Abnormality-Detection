@@ -26,11 +26,6 @@ def resize(img, size, mask=False):
     return cv2.resize(img, (size, size), interpolation=cv2.INTER_NEAREST if mask else cv2.INTER_AREA)
 
 
-def scale_box(box, src=1024, dst=512):
-    """x, y, w, h between square frames."""
-    return tuple(float(v) * dst / src for v in box)
-
-
 def window(img, lo=1, hi=99):
     """Percentile contrast stretch to uint8 (robust to burned-in markers)."""
     a, b = np.percentile(img, [lo, hi])

@@ -1,4 +1,0 @@
-# classes: 0 background, 1 right lung, 2 left lung, 3 heart (mutually exclusive -> softmax)
-unet:           {task: segmentation, model: {name: unet, base: 32, num_classes: 4}}
-attention_unet: {task: segmentation, model: {name: attention_unet, base: 32, num_classes: 4}}
-classifier:     {task: classification, targets: [Cardiomegaly, Effusion], model: {pretrained: true}}

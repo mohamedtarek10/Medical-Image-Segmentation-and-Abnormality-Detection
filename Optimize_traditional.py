@@ -33,7 +33,7 @@ def heart_threshold_ceiling(df, data):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--budget", type=int, default=60); ap.add_argument("--n", type=int, default=60)
     ap.add_argument("--methods", nargs="*", default=list(O.SPACES)); ap.add_argument("--workers", type=int, default=6); a = ap.parse_args()
-    data = load_yaml("configs/dataset.yaml"); d = pd.read_csv(data["seg_manifest"]); d = d[d.split == "val"].sample(frac=1, random_state=data["seed"])
+    data = load_yaml("configs/dataset.yaml"); d = pd.read_csv(data["manifest"]); d = d[d.split == "val"].sample(frac=1, random_state=data["seed"])
     tune, conf = d.head(a.n), d.iloc[a.n:2 * a.n]; T, C = load(tune, data), load(conf, data); best, search = {}, {}
     with ProcessPoolExecutor(a.workers) as pool:
         for m in a.methods:
