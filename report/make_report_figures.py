@@ -1,5 +1,5 @@
-"""Figures for the report that need no trained model. Usage: python report/make_report_figures.py
-Example images come from the TRAIN split. Needs prepared data."""
+"""Figures for the report. Usage: python report/make_report_figures.py
+Method examples come from the TRAIN split, result figures from the TEST split. Needs prepared data."""
 import sys
 from pathlib import Path
 import numpy as np
@@ -28,12 +28,13 @@ def blank(w, h, x, y):
 
 
 def pipeline():
-    f, a = blank(7.2, 4.3, 12, 7.2); L = "#cce3fd"
+    f, a = blank(7.2, 5.3, 12, 7.2); L = "#cce3fd"
     box(a, .1, 5.7, 3.4, 1.2, "NIH ChestX-ray14\n2,800 patients"); box(a, 4.3, 5.7, 3.4, 1.2, "Preprocessing\n512 px, contrast, scaling"); box(a, 8.5, 5.7, 3.4, 1.2, "Patient-level split\ntrain / validation / test")
     arrow(a, (3.5, 6.3), (4.3, 6.3)); arrow(a, (7.7, 6.3), (8.5, 6.3)); a.plot([2.9, 10.2], [5.2, 5.2], color=V.INK2, lw=1.2); a.plot([10.2, 10.2], [5.7, 5.2], color=V.INK2, lw=1.2)
     for x, m, o in ((1, "Lecture 8 clustering\n5 methods", "Lung mask"), (7, "U-Net\nattention gates off or on", "Right lung, left lung\nand heart masks")):
         c = x + 1.9; box(a, x, 3.5, 3.8, 1.2, m, L, BLUE); box(a, x, 1.8, 3.8, 1.1, o); arrow(a, (c, 5.2), (c, 4.7)); arrow(a, (c, 3.5), (c, 2.9)); arrow(a, (c, 1.8), (c, 1.2))
     box(a, 1, .1, 9.8, 1.1, "Same test images and metrics (Dice, IoU, precision, recall)\nagainst the CheXmask reference", "#efefef")
+    arrow(a, (5.9, .1), (5.9, -.5)); box(a, 1, -1.6, 9.8, 1.1, "Heart width / chest width, measured on both kinds of mask\nenlarged heart or not, against the NIH label", L, BLUE); a.set_ylim(-1.7, 7.2)
     V.save(f, "pipeline", OUT)
 
 
@@ -74,6 +75,34 @@ def tuning(G, mk, names):
     V.panels(R, ["reference", "fixed T", "Otsu", "k-means", "mean shift", "hierarchical"], "classical_tuned", legend=False, root=OUT)
 
 
+def results():
+    """Test-set figures; needs the trained U-Net with attention, Evaluate.py and Heart_size.py."""
+    import Heart_size as H
+    from Inference import clean, load, predict_mask
+    e = "unet_attention"; mt = Path("results/metrics")
+    if not (mt / f"heart_size_{e}.json").exists(): return
+    log = pd.read_csv(f"ModelWeights_Normal/{e}/log.csv"); V.training_curves(log, "", "training", root=OUT)
+    net, c = load(e); B = load_json(mt / "classical_best.json"); U, D = load_json(mt / f"heart_size_{e}.json"), load_json(mt / "heart_size_traditional.json")
+    unet_mask = lambda x: clean(predict_mask(net, x, c["size"])); s = pd.read_csv(mt / f"seg_{e}.csv"); s = s[s.region == "heart"].sort_values("dice").reset_index(drop=True); R, L = [], []
+    for k, w in ((0, "worst"), (len(s) // 2, "median"), (len(s) - 1, "best")):
+        x, m = read_gray(IMG / s.image[k]), read_gray(MSK / s.image[k]); i = resize(x, 256); L.append(f"{w}: heart Dice {s.dice[k]:.2f}")
+        R.append([x, (x, m), (x, predict_mask(net, x, c["size"])), (i, T.segment_lungs(i, "otsu", B["otsu"]["params"]).astype(np.uint8))])
+    V.panels(R, ["X-ray", "reference", "U-Net", "Otsu"], "cases", L, root=OUT)
+    best = max(D, key=lambda m: D[m]["PA"]["validation"]["auc"]); du = pd.read_csv(mt / f"heart_size_{e}.csv"); dt = pd.read_csv(mt / "heart_size_traditional.csv"); dt = dt[dt.method == best]
+    pa = lambda d: d[(d["split"] == "test") & (d["view"] == "PA")]; f, ax = plt.subplots(1, 2, figsize=(9, 2.9), sharex=True)
+    for a, d, n, r in ((ax[0], du, "U-Net with attention", U), (ax[1], dt, "Traditional: " + best.capitalize(), D[best])):
+        for k, lab in ((0, "no cardiomegaly label"), (1, "cardiomegaly label")): a.hist(pa(d)[pa(d).cardiomegaly == k].ratio.dropna(), bins=np.arange(.2, .9, .025), density=True, alpha=.6, color=V.SERIES[k], label=lab)
+        a.axvline(r["PA"]["test"]["chosen_cutoff"]["cutoff"], color=V.INK, ls="--", lw=1, label="cut-off"); a.set(xlabel="heart width / chest width", ylabel="density"); a.set_title(n, loc="left")
+    ax[1].legend(); f.tight_layout(); V.save(f, "heart_ratio", OUT)
+    q = pa(du); cut = U["PA"]["test"]["chosen_cutoff"]["cutoff"]; f, ax = plt.subplots(2, 4, figsize=(12, 6.6))
+    for j, (title, y, pos) in enumerate((("found", 1, True), ("missed", 1, False), ("false alarm", 0, True), ("correctly passed", 0, False))):
+        g = q[(q.cardiomegaly == y) & ((q.ratio >= cut) == pos)].sort_values("ratio"); n = g.iloc[len(g) // 2]; x = read_gray(IMG / n.image); m = unet_mask(x); l = T.segment_lungs(x, best, B[best]["params"]); rt = dt[dt.image == n.image].ratio.iloc[0]
+        for a, im, k, W, t in ((ax[0, j], x, m, H.lines_unet(m), f"{title}: ratio {n.ratio:.2f}"), (ax[1, j], resize(x, l.shape[0]), l.astype(np.uint8), H.lines_gap(l, D[best]["band"]), f"{best.capitalize()}: " + ("not measured" if np.isnan(rt) else f"ratio {rt:.2f}"))):
+            a.imshow(V.overlay(im, k)); a.set_title(t); a.axis("off")
+            for r, x0, x1 in W: a.plot([x0, x1], [r, r], color="white", lw=2, marker="|", ms=9)
+    f.tight_layout(); V.save(f, "heart_examples", OUT)
+
+
 if __name__ == "__main__":
     pipeline(); unet(); overlap()
     tr = pd.read_csv(cfg["manifest"]); names = tr[(tr.split == "train") & (tr["view"] == "PA")].image.head(4).tolist()
@@ -89,4 +118,4 @@ if __name__ == "__main__":
     for n in names[:4]:
         i = resize(G[n], 256); R.append([(i, np.isin(resize(mk[n], 256, mask=True), (1, 2)).astype(np.uint8))] + [(i, T.segment_lungs(i, m, {**O.DEFAULTS[m], **O.DEFAULT_COMMON}).astype(np.uint8)) for m in T.METHODS])
     V.panels(R, ["reference", "fixed T", "Otsu", "k-means", "mean shift", "hierarchical"], "classical", legend=False, root=OUT)
-    tuning(G, mk, names[:4])
+    tuning(G, mk, names[:4]); results()

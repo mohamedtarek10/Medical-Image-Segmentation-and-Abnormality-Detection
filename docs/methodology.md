@@ -37,6 +37,7 @@ Left out as unsuitable or unnecessary: colour features (X-rays have one channel)
 |---|---|---|
 | Lungs | five lecture methods, U-Net | CheXmask |
 | Right lung, left lung, heart | U-Net with the attention switch off or on | CheXmask |
+| Enlarged heart (cardiomegaly) | heart width / chest width, from U-Net and from the lecture methods | NIH label |
 
 U-Net is one model with a switch. `Unet(attention=True)` adds attention gates to the skip connections and changes nothing else, so the comparison isolates the gates.
 
@@ -44,6 +45,36 @@ U-Net is one model with a switch. `Unet(attention=True)` adds attention gates to
 1. **CheXmask masks were produced by a model (HybridGNet), not drawn by experts.** Test Dice measures agreement with that model, and there is no independent human check.
 2. AP films magnify the heart, so results are also reported by view.
 3. Lecture methods are evaluated on **lungs only**. The heart has the same grey level as the mediastinum, diaphragm and spine. `heart_intensity_ceiling` measures the best Dice any single intensity band could reach, even when chosen with the answer known.
+
+### Abnormality detection: enlarged heart
+
+Cardiothoracic ratio = heart width / widest chest width. It is usually called enlarged above about 0.5 on a PA (standing) X-ray. No second network is trained.
+
+| | Heart width | Chest width |
+|---|---|---|
+| U-Net | widest extent of the heart mask | outer edges of the two lungs |
+| Lecture methods | **widest gap between the two lungs** in a band of rows, because they cannot outline the heart | the same |
+
+- **Band of rows** (traditional only): chosen on 300 training images by rank correlation with the ratio of the reference masks. Disease labels are not used.
+- **Cut-off**: highest sensitivity + specificity on validation images, separately for PA and AP. The usual 0.5 is reported too.
+- An X-ray that cannot be measured counts as "not detected".
+- PA is the main result. AP films magnify the heart.
+
+Test results, attention U-Net against Otsu (the lecture method with the best PA validation AUC):
+
+| View | Method | AUC (95% CI) | Sensitivity | Specificity |
+|---|---|---|---|---|
+| PA (50 of 233 enlarged) | U-Net | 0.811 (0.751-0.871) | 0.92 | 0.52 |
+| | Otsu | 0.649 (0.561-0.728) | 0.62 | 0.52 |
+| AP (60 of 267 enlarged) | U-Net | 0.736 (0.666-0.802) | 0.62 | 0.70 |
+| | Otsu | 0.543 (0.458-0.630) | 0.33 | 0.77 |
+
+The PA difference in AUC is 0.16 (95% CI 0.08-0.25, same patients resampled for both).
+
+- **Better masks would not help much**: the reference masks give an AUC of 0.797 on PA, about the same as U-Net. The limit is the ratio itself and the labels, which NIH extracted automatically from reports.
+- **The gap measurement is sound, the lecture masks are not**: on reference lung masks it correlates 0.76 with the true ratio, on lecture-method masks 0.13-0.34 (training images).
+- **Many false alarms**: 88 of the 183 PA images without the label were flagged by U-Net.
+- Enlarged hearts are more common here (22% of the test images) than in the full dataset, so precision would be lower in practice.
 
 ## 4. Reusing FadLane
 

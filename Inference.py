@@ -54,3 +54,5 @@ if __name__ == "__main__":
     write_png(Path(a.out) / f"{stem}_mask.png", m)
     write_png(Path(a.out) / f"{stem}_overlay.png", overlay(cv2.resize(img, m.shape[::-1]), m)[..., ::-1])
     print({name: f"{(m == k).mean():.1%} of the image" for k, name in enumerate(CLASSES) if k}); print("saved to", a.out)
+    from Heart_size import heart_ratio
+    print(f"heart width / chest width: {heart_ratio(m):.2f} (above about 0.5 on a standing PA X-ray suggests an enlarged heart; not a diagnosis)")
