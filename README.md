@@ -3,7 +3,7 @@
 Segments the lungs and heart with the Lecture 8 clustering methods and with U-Net. U-Net has a switch that turns attention gates on or off, so the two versions can be compared.
 Design, lecture mapping and limits: [docs/methodology.md](docs/methodology.md).
 
-**Status: lecture methods tuned on validation images (`results/metrics/classical_confirm.json`). No network trained and no test-set results yet.** Research code, not a medical device.
+**Status: lecture methods and the U-Net with attention are scored on the 500 test images (`results/metrics/`). Mean Dice: lungs 0.943, heart 0.911 with U-Net and attention; lungs 0.687 with the best lecture method (Otsu, tuned). The plain U-Net is not trained yet.** Research code, not a medical device.
 
 ## Structure
 The layout follows [FadLane](https://github.com/mohamedtarek10/FadLane), in PyTorch.
@@ -15,7 +15,7 @@ The layout follows [FadLane](https://github.com/mohamedtarek10/FadLane), in PyTo
 | `Evaluation_matrices.py` | Dice, IoU and other metrics, `dice_coef_loss` |
 | `DATA ORGANIZER/` | download and prepare the data |
 | `ModelWeights_Normal/` | trained weights and training logs |
-| `lung heart segmentation_Unet.ipynb` | build, train and view U-Net; `ATTENTION` is the switch |
+| `lung heart segmentation_Unet.ipynb` | build, train and view U-Net, with live metrics; `ATTENTION` is the switch |
 | `testing.ipynb` | all methods on the test set |
 | `dataset analysis.ipynb`, `traditional segmentation.ipynb` | data, and the lecture methods |
 | `Traditional_segmentation.py`, `Parameter_optimization.py`, `Optimize_traditional.py`, `Confirm_traditional.py` | lecture methods and their tuning |
@@ -38,6 +38,23 @@ python -m pip install -r requirements.txt
 python -m pytest -q
 ```
 
+## Run the project in notebooks (recommended)
+Open this folder in VS Code, open a notebook, choose the `torch` kernel and click **Run All**. Use them in this order:
+
+| Step | Notebook | What it does |
+|---|---|---|
+| 1 | `dataset analysis.ipynb` | Checks the data. Set `PREPARE = True` once to download and prepare it. |
+| 2 | `traditional segmentation.ipynb` | Lecture methods and their tuned results. Set `TUNE = True` only to repeat the tuning. |
+| 3 | `lung heart segmentation_Unet.ipynb` | Trains U-Net with a live progress line and training and validation metrics. The curves appear when training finishes or is paused. Run it with `ATTENTION = False`, then change it to `True` and run it again. |
+| 4 | `testing.ipynb` | Scores every finished method on the test images and compares them. |
+
+- **Training starts when you run notebook 3.** To pause, press the stop button. Run the cell again to continue from the last finished epoch.
+- Keep the notebook open and the computer awake while it trains, and train one version at a time.
+- To start a version again from zero, first move its folder out of `ModelWeights_Normal/`.
+- `python Make_notebooks.py` rebuilds all notebooks and discards edits and outputs in them.
+
+The sections below do the same work from a terminal.
+
 ## Data
 ```powershell
 python "DATA ORGANIZER/download_data.py" images     # 2,800 X-rays, about 1.1 GB, resumes if interrupted
@@ -55,7 +72,7 @@ python Train.py --limit 64 --epochs 1 --out ModelWeights_Normal/bench   # check 
 python Train.py                                     # plain U-Net
 python Train.py --attention                         # U-Net with attention gates
 ```
-Each epoch prints loss, score, images per second and GPU memory, and updates `log.csv` in `ModelWeights_Normal/unet/` or `ModelWeights_Normal/unet_attention/`. Add `--resume` to continue an interrupted run. Settings are in `configs/`.
+Each epoch prints training and validation loss and Dice, images per second and GPU memory, and updates `log.csv` in `ModelWeights_Normal/unet/` or `ModelWeights_Normal/unet_attention/`. Add `--resume` to continue an interrupted run. Settings are in `configs/`.
 
 If memory runs out, lower `batch_size` and raise `accumulate` in `configs/training.yaml`.
 
@@ -66,11 +83,7 @@ python Evaluate.py unet
 python Evaluate.py unet --attention
 python Inference.py data/raw/images/00000001_000.png
 ```
-Results go to `results/metrics/`, and `testing.ipynb` turns them into figures.
-
-## Notebooks
-Use the `torch` kernel. Cells that need missing data or models say what to run instead of failing. Training in a notebook is off until you set `TRAIN = True`.
-`python Make_notebooks.py` rebuilds all notebooks and discards edits made in them.
+Results go to `results/metrics/`, and `testing.ipynb` turns them into figures. That notebook can also run the scoring itself.
 
 ## Run command for every file
 Run from this folder with `conda activate torch`. The sections above give the order to use them in.

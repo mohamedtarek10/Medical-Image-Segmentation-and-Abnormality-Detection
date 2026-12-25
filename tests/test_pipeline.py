@@ -32,8 +32,12 @@ def cfg(attention=False):
 
 
 def test_checkpoint_resume_continues(data, tmp_path):
-    Train.run(cfg(), out=tmp_path / "a", data=data); log = Train.run(cfg(), resume=True, epochs=2, out=tmp_path / "a", data=data)
+    Train.run(cfg(), out=tmp_path / "a", data=data); seen = []
+    monitor = type("Monitor", (), {"step": lambda s, ep, i, n, loss: seen.append((ep, i, n)), "epoch": lambda s, log: seen.append(len(log)), "finish": lambda s: seen.append("end")})()
+    log = Train.run(cfg(), resume=True, epochs=2, out=tmp_path / "a", data=data, monitor=monitor)
+    assert seen[0] == 1 and seen[-2:] == [2, "end"] and seen[-3][0] == 1 and seen[-3][1] == seen[-3][2]     # earlier epoch, batches, new epoch, end
     assert [r["epoch"] for r in log] == [0, 1] and (tmp_path / "a/best.pt").exists() and 0 <= log[-1]["score"] <= 1
+    assert all(0 <= log[-1][k] <= 1 for k in ("train_score", "train_iou", "train_dice_heart"))
 
 
 def test_perfect_prediction_scores_one(data):

@@ -55,7 +55,7 @@ def evaluate_traditional(data):
     for m, b in best.items():
         for variant, params in (("default", b["default_params"]), ("tuned", b["params"])):
             r = seg_rows(d, lambda im: segment_lungs(im, m, params), data, lungs_only=True)
-            al.append(r.assign(method=m, variant=variant))
+            al.append(r.assign(method=m, variant=variant)); print(f"{m} {variant}: mean lung Dice {r.dice.mean():.3f}", flush=True)
     r = pd.concat(al); r.to_csv(OUT / "seg_traditional.csv", index=False)
     save_json({"overall": summarise(r, ("method", "variant")), "by_view": summarise(r[r.variant == "tuned"], ("method", "view"))}, OUT / "seg_traditional.json")
     return r
