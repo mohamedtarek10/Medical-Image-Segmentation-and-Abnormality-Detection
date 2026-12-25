@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ipynb_checkpoints/
+data/raw/
+data/raw_*.log
+data/processed/img512/
+data/processed/masks/
+checkpoints/
+results/predictions/
+data/annotations/
+~$*

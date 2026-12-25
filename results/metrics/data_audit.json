@@ -1,0 +1,24 @@
+{
+  "manifest": 9925,
+  "downloaded": 9925,
+  "missing": 0,
+  "corrupt": 0,
+  "odd_shape": 0,
+  "exact_duplicates": 0,
+  "duplicate_images": [],
+  "nearly_blank": 0,
+  "with_chexmask": 9925,
+  "rca_below_threshold": 112,
+  "masks_written": 5543,
+  "masks_with_empty_class": 0,
+  "seg_split": {
+    "train": 2000,
+    "test": 500,
+    "val": 300
+  },
+  "seg_cardiomegaly": {
+    "test": 0.22,
+    "train": 0.23,
+    "val": 0.23
+  }
+}
