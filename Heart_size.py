@@ -1,13 +1,14 @@
 """Detect a possibly enlarged heart (cardiomegaly) from its size. No extra network is trained.
   python Heart_size.py unet --attention     heart and lung masks of the U-Net with attention (leave --attention out for the plain one)
   python Heart_size.py traditional          lung masks of the five lecture methods
+  python Heart_size.py graph_cut            heart and lung masks of the graph cut
   Add --val to use validation images only, without touching the test images.
 
 Cardiothoracic ratio (CTR) = heart width / widest chest width.
-U-Net:        the heart width is measured on its heart mask.
-Traditional:  these methods find lungs only, so the heart width is estimated as the widest gap between the two lungs, in a band
+U-Net and graph cut:  the heart width is measured on the heart mask.
+Lecture methods:      these methods find lungs only, so the heart width is estimated as the widest gap between the two lungs, in a band
               of rows where the heart lies. The band is chosen on training images by comparing with the reference masks.
-For both, the cut-off for each view is chosen on validation images and then applied to the test images.
+For all, the cut-off for each view is chosen on validation images and then applied to the test images.
 """
 import argparse
 from concurrent.futures import ProcessPoolExecutor
@@ -131,6 +132,14 @@ def run_traditional(data, splits=("val", "test"), out=OUT):
     return t, R
 
 
+def run_graph_cut(data, splits=("val", "test"), out=OUT):
+    from Graph_cut import segment_many
+    d = pd.read_csv(data["manifest"]); d = d[d["split"].isin(splits)]; masks = segment_many(d.image, data); t = measure(d, data, lambda im: next(masks)); r = summarise(t)
+    if "test" in splits:
+        t.to_csv(Path(out) / "heart_size_graph_cut.csv", index=False); save_json(r, Path(out) / "heart_size_graph_cut.json")
+    return t, r
+
+
 def lines_unet(mask):
     """What is measured, for drawing: (row, first column, last column) of the heart and of the chest."""
     h, c = extent(mask == 3), extent(np.isin(mask, (1, 2))); y = np.where((mask == 3).any(1))[0]
@@ -162,9 +171,10 @@ def show(name, r):
 
 
 if __name__ == "__main__":
-    a = argparse.ArgumentParser(); a.add_argument("what", choices=["unet", "traditional"]); a.add_argument("--attention", action="store_true"); a.add_argument("--val", action="store_true"); a = a.parse_args()
+    a = argparse.ArgumentParser(); a.add_argument("what", choices=["unet", "traditional", "graph_cut"]); a.add_argument("--attention", action="store_true"); a.add_argument("--val", action="store_true"); a = a.parse_args()
     data = load_yaml("configs/dataset.yaml"); splits = ("val",) if a.val else ("val", "test")
     if a.what == "traditional":
         for m, r in run_traditional(data, splits)[1].items(): show(f"{m}, rows {r['band']} of the lung height, correlation {r['band_correlation_train']:.2f} on training images", r)
+    elif a.what == "graph_cut": show("graph cut", run_graph_cut(data, splits)[1])
     else:
         e = "unet_attention" if a.attention else "unet"; show(e, run(e, data, splits)[1])

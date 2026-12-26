@@ -2,6 +2,7 @@
   python Evaluate.py unet                 lungs and heart, plain U-Net
   python Evaluate.py unet --attention     lungs and heart, U-Net with attention gates
   python Evaluate.py traditional          lungs only, lecture methods with default and tuned settings
+  python Evaluate.py graph_cut            lungs and heart, graph cut with an average shape (traditional, not from the lecture)
 """
 import argparse
 from pathlib import Path
@@ -61,9 +62,20 @@ def evaluate_traditional(data):
     return r
 
 
+def evaluate_graph_cut(data):
+    """Graph cut, and as a baseline the average shape alone, which is the same mask for every image."""
+    from Graph_cut import load_shape, segment_many
+    d = pd.read_csv(data["manifest"]); d = d[d.split == "test"]; masks = segment_many(d.image, data); r = seg_rows(d, lambda im: next(masks), data)
+    mean = load_shape(data)["fixed"].argmax(0); b = seg_rows(d, lambda im: mean, data)
+    pd.concat([r.assign(method="graph_cut"), b.assign(method="average_shape")]).to_csv(OUT / "seg_graph_cut.csv", index=False)
+    save_json({"overall": summarise(r), "by_view": summarise(r, ("region", "view")), "average_shape": summarise(b)}, OUT / "seg_graph_cut.json")
+    return r
+
+
 if __name__ == "__main__":
-    a = argparse.ArgumentParser(); a.add_argument("what", choices=["unet", "traditional"]); a.add_argument("--attention", action="store_true", help="score the U-Net trained with attention gates"); a = a.parse_args()
+    a = argparse.ArgumentParser(); a.add_argument("what", choices=["unet", "traditional", "graph_cut"]); a.add_argument("--attention", action="store_true", help="score the U-Net trained with attention gates"); a = a.parse_args()
     cfg = load_yaml("configs/dataset.yaml"); OUT.mkdir(parents=True, exist_ok=True)
     if a.what == "traditional": evaluate_traditional(cfg)
+    elif a.what == "graph_cut": evaluate_graph_cut(cfg)
     else: evaluate_seg("unet_attention" if a.attention else "unet", cfg)
     print("written to", OUT)

@@ -21,7 +21,7 @@
 | Border clearing, opening/closing, two largest components, hole filling | clusters "don't have to be spatially coherent" (slide 59); air outside the body is as dark as lung |
 | Grid / random / Bayesian (TPE) / evolutionary search | extends slide 60 from one parameter to 6-7 interacting ones |
 
-Left out as unsuitable or unnecessary: colour features (X-rays have one channel), active contours and region growing (not in the lecture, and they need per-image initialisation).
+Left out as unsuitable or unnecessary: colour features (X-rays have one channel), active contours and region growing (not in the lecture, and they need per-image initialisation). A graph cut was added although it is not in the lecture, because no lecture method can find the heart (section 3).
 
 ## 2. Data
 
@@ -36,15 +36,27 @@ Left out as unsuitable or unnecessary: colour features (X-rays have one channel)
 | Target | Methods | Reference |
 |---|---|---|
 | Lungs | five lecture methods, U-Net | CheXmask |
-| Right lung, left lung, heart | U-Net with the attention switch off or on | CheXmask |
-| Enlarged heart (cardiomegaly) | heart width / chest width, from U-Net and from the lecture methods | NIH label |
+| Right lung, left lung, heart | graph cut with an average shape; U-Net with the attention switch off or on | CheXmask |
+| Enlarged heart (cardiomegaly) | heart width / chest width, from every method | NIH label |
 
 U-Net is one model with a switch. `Unet(attention=True)` adds attention gates to the skip connections and changes nothing else, so the comparison isolates the gates.
 
 ### Limits to state in the report
 1. **CheXmask masks were produced by a model (HybridGNet), not drawn by experts.** Test Dice measures agreement with that model, and there is no independent human check.
 2. AP films magnify the heart, so results are also reported by view.
-3. Lecture methods are evaluated on **lungs only**. The heart has the same grey level as the mediastinum, diaphragm and spine. `heart_intensity_ceiling` measures the best Dice any single intensity band could reach, even when chosen with the answer known (0.43 on 60 validation images). U-Net can outline the heart (test Dice 0.911) because it also learns shape and position from the reference masks. Traditional methods that use shape, such as an atlas, are outside Lecture 8 and were not tested.
+3. Lecture methods are evaluated on **lungs only**. The heart has the same grey level as the mediastinum, diaphragm and spine. `heart_intensity_ceiling` measures the best Dice any single intensity band could reach, even when chosen with the answer known (0.43 on 60 validation images). U-Net can outline the heart (test Dice 0.911) because it also learns shape and position from the reference masks. The graph cut below can too, for the same reason.
+
+### Graph cut with an average shape
+
+Traditional, but **not from Lecture 8**. Labels right lung, left lung, heart and background together by minimising
+
+`sum_p [-log P_p(f_p) - w log H_p(f_p)] + s * sum_{p,q} v_pq [f_p != f_q]`
+
+- `P`: average of the 2,000 training masks. `H`: grey levels of each organ in this X-ray. `v`: strong link between similar neighbours, weak across an edge.
+- Solved by alpha-expansion (exact for two labels, approximate for four). The shape is then moved part of the way to the lungs that were found, and the cut is repeated.
+- Settings: 48 combinations on the 60 tuning images, best mean of lung and heart Dice (`w` 2, `s` 50, move 0.3). On the other 240 validation images: lungs 0.843, heart 0.806.
+- Test: lungs 0.794, heart 0.758. The average shape alone gives 0.730 and 0.712, so much of the score comes from hearts being in a similar place in most people.
+- It pulls hearts towards the average size, which limits it for detection: PA AUC 0.693 (0.617-0.764), not clearly better than Otsu (difference 0.044, 95% CI -0.061 to 0.151).
 
 ### Abnormality detection: enlarged heart
 
@@ -52,7 +64,7 @@ Cardiothoracic ratio = heart width / widest chest width. It is usually called en
 
 | | Heart width | Chest width |
 |---|---|---|
-| U-Net | widest extent of the heart mask | outer edges of the two lungs |
+| U-Net, graph cut | widest extent of the heart mask | outer edges of the two lungs |
 | Lecture methods | **widest gap between the two lungs** in a band of rows, because they cannot outline the heart | the same |
 
 - **Band of rows** (traditional only): chosen on 300 training images by rank correlation with the ratio of the reference masks. Disease labels are not used.
@@ -117,4 +129,5 @@ The recommendation is a prior expectation. `Optimize_traditional.py` compares al
 - X. Wang et al., "ChestX-ray8," *CVPR*, 2017.
 - N. Gaggion et al., "CheXmask," *Scientific Data* 11:511, 2024, doi:10.1038/s41597-024-03358-1.
 - J. Bergstra, Y. Bengio, "Random search for hyper-parameter optimization," *JMLR*, 2012.
+- Y. Boykov, O. Veksler, R. Zabih, "Fast approximate energy minimization via graph cuts," *IEEE TPAMI*, 2001.
 - T. Akiba et al., "Optuna," *KDD*, 2019.

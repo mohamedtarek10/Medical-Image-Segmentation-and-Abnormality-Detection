@@ -1,0 +1,142 @@
+{
+  "unmeasurable": {
+    "test": 0,
+    "val": 0
+  },
+  "PA": {
+    "validation": {
+      "images": 198,
+      "enlarged": 52,
+      "auc": 0.7370916754478398,
+      "auc_ci95": [
+        0.6620304072604422,
+        0.8118938789146988
+      ],
+      "auc_reference_masks": 0.8685458377239199,
+      "ratio_error": 0.0482184492734703,
+      "chosen_cutoff": {
+        "cutoff": 0.5170454545454546,
+        "sensitivity": 0.8269230769230769,
+        "specificity": 0.5821917808219178,
+        "precision": 0.41346153846153844,
+        "balanced_accuracy": 0.7045574288724974,
+        "tp": 43,
+        "fp": 61,
+        "fn": 9,
+        "tn": 85
+      },
+      "clinical_0.5": {
+        "cutoff": 0.5,
+        "sensitivity": 0.8653846153846154,
+        "specificity": 0.4726027397260274,
+        "precision": 0.36885245901639346,
+        "balanced_accuracy": 0.6689936775553214,
+        "tp": 45,
+        "fp": 77,
+        "fn": 7,
+        "tn": 69
+      }
+    },
+    "test": {
+      "images": 233,
+      "enlarged": 50,
+      "auc": 0.693224043715847,
+      "auc_ci95": [
+        0.6168733770272582,
+        0.7643322459605355
+      ],
+      "auc_reference_masks": 0.7970491803278689,
+      "ratio_error": 0.05584180526505831,
+      "chosen_cutoff": {
+        "cutoff": 0.5170454545454546,
+        "sensitivity": 0.8,
+        "specificity": 0.4644808743169399,
+        "precision": 0.2898550724637681,
+        "balanced_accuracy": 0.63224043715847,
+        "tp": 40,
+        "fp": 98,
+        "fn": 10,
+        "tn": 85
+      },
+      "clinical_0.5": {
+        "cutoff": 0.5,
+        "sensitivity": 0.84,
+        "specificity": 0.3879781420765027,
+        "precision": 0.2727272727272727,
+        "balanced_accuracy": 0.6139890710382514,
+        "tp": 42,
+        "fp": 112,
+        "fn": 8,
+        "tn": 71
+      }
+    }
+  },
+  "AP": {
+    "validation": {
+      "images": 102,
+      "enlarged": 17,
+      "auc": 0.4858131487889274,
+      "auc_ci95": [
+        0.33786832716701903,
+        0.6398467432950191
+      ],
+      "auc_reference_masks": 0.7072664359861591,
+      "ratio_error": 0.05985125331923332,
+      "chosen_cutoff": {
+        "cutoff": 0.5277777777777778,
+        "sensitivity": 0.7058823529411765,
+        "specificity": 0.4235294117647059,
+        "precision": 0.19672131147540983,
+        "balanced_accuracy": 0.5647058823529412,
+        "tp": 12,
+        "fp": 49,
+        "fn": 5,
+        "tn": 36
+      },
+      "clinical_0.5": {
+        "cutoff": 0.5,
+        "sensitivity": 0.8235294117647058,
+        "specificity": 0.25882352941176473,
+        "precision": 0.18181818181818182,
+        "balanced_accuracy": 0.5411764705882353,
+        "tp": 14,
+        "fp": 63,
+        "fn": 3,
+        "tn": 22
+      }
+    },
+    "test": {
+      "images": 267,
+      "enlarged": 60,
+      "auc": 0.5797101449275361,
+      "auc_ci95": [
+        0.5029984579654546,
+        0.6618899931047354
+      ],
+      "auc_reference_masks": 0.7213768115942029,
+      "ratio_error": 0.06450365845165962,
+      "chosen_cutoff": {
+        "cutoff": 0.5277777777777778,
+        "sensitivity": 0.6166666666666667,
+        "specificity": 0.4927536231884058,
+        "precision": 0.2605633802816901,
+        "balanced_accuracy": 0.5547101449275362,
+        "tp": 37,
+        "fp": 105,
+        "fn": 23,
+        "tn": 102
+      },
+      "clinical_0.5": {
+        "cutoff": 0.5,
+        "sensitivity": 0.8,
+        "specificity": 0.3333333333333333,
+        "precision": 0.25806451612903225,
+        "balanced_accuracy": 0.5666666666666667,
+        "tp": 48,
+        "fp": 138,
+        "fn": 12,
+        "tn": 69
+      }
+    }
+  }
+}

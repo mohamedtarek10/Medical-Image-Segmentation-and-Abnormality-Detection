@@ -1,10 +1,10 @@
 # Medical Image Segmentation and Abnormality Detection in chest X-rays
 
-Segments the lungs and heart with the Lecture 8 clustering methods and with U-Net. U-Net has a switch that turns attention gates on or off, so the two versions can be compared.
-Then detects a possibly enlarged heart (cardiomegaly) by measuring heart width / chest width, both from the U-Net masks and from the lecture methods. No second network is needed.
+Segments the lungs and heart with traditional methods and with U-Net. The Lecture 8 clustering methods find the lungs. A graph cut with an average shape, which is not from the lecture, finds the lungs and the heart. U-Net has a switch that turns attention gates on or off, so the two versions can be compared.
+Then detects a possibly enlarged heart (cardiomegaly) by measuring heart width / chest width, with every method. No second network is needed.
 Design, lecture mapping and limits: [docs/methodology.md](docs/methodology.md).
 
-**Status: lecture methods and the U-Net with attention are scored on the 500 test images (`results/metrics/`). Mean Dice: lungs 0.943, heart 0.911 with U-Net and attention; lungs 0.687 with the best lecture method (Otsu, tuned). The plain U-Net is not trained yet. Enlarged heart on PA test images: AUC 0.811 with U-Net and attention, 0.649 with Otsu, the lecture method chosen on validation images.** Research code, not a medical device.
+**Status: lecture methods, the graph cut and the U-Net with attention are scored on the 500 test images (`results/metrics/`). Mean Dice: lungs 0.943, heart 0.911 with U-Net and attention; lungs 0.687 with the best lecture method (Otsu, tuned); lungs 0.794, heart 0.758 with the graph cut. The plain U-Net is not trained yet. Enlarged heart on PA test images: AUC 0.811 with U-Net and attention, 0.693 with the graph cut, 0.649 with Otsu, the lecture method chosen on validation images.** Research code, not a medical device.
 
 ## Structure
 The layout follows [FadLane](https://github.com/mohamedtarek10/FadLane), in PyTorch.
@@ -20,6 +20,7 @@ The layout follows [FadLane](https://github.com/mohamedtarek10/FadLane), in PyTo
 | `testing.ipynb` | all methods on the test set |
 | `dataset analysis.ipynb`, `traditional segmentation.ipynb` | data, and the lecture methods |
 | `Traditional_segmentation.py`, `Parameter_optimization.py`, `Optimize_traditional.py`, `Confirm_traditional.py` | lecture methods and their tuning |
+| `Graph_cut.py` | average shape and graph cut: lungs and heart together, without a neural network |
 | `Heart_size.py`, `abnormality detection_Heart size.ipynb` | detection of an enlarged heart, U-Net and traditional |
 | `Train.py`, `Evaluate.py`, `Inference.py` | command-line programs |
 | `Annotations.py`, `Preprocessing.py`, `Visualization.py`, `Utils.py` | shared helpers |
@@ -46,10 +47,10 @@ Open this folder in VS Code, open a notebook, choose the `torch` kernel and clic
 | Step | Notebook | What it does |
 |---|---|---|
 | 1 | `dataset analysis.ipynb` | Checks the data. Set `PREPARE = True` once to download and prepare it. |
-| 2 | `traditional segmentation.ipynb` | Lecture methods and their tuned results. Set `TUNE = True` only to repeat the tuning. |
+| 2 | `traditional segmentation.ipynb` | Lecture methods and their tuned results, then the graph cut. Set `TUNE = True` or `TUNE_GRAPH = True` only to repeat the tuning. |
 | 3 | `lung heart segmentation_Unet.ipynb` | Trains U-Net with a live progress line and training and validation metrics. The curves appear when training finishes or is paused. Run it with `ATTENTION = False`, then change it to `True` and run it again. |
 | 4 | `testing.ipynb` | Scores every finished method on the test images and compares them. |
-| 5 | `abnormality detection_Heart size.ipynb` | Detects an enlarged heart from its size, with U-Net and with the lecture methods, and compares them. |
+| 5 | `abnormality detection_Heart size.ipynb` | Detects an enlarged heart from its size, with U-Net, the graph cut and the lecture methods, and compares them. |
 
 - **Training starts when you run notebook 3.** To pause, press the stop button. Run the cell again to continue from the last finished epoch.
 - Keep the notebook open and the computer awake while it trains, and train one version at a time.
@@ -71,6 +72,7 @@ If you already have the Kaggle copy, put the PNG files in `data/raw/images/` and
 ```powershell
 python Optimize_traditional.py                      # lecture methods, tuned on validation
 python Confirm_traditional.py                       # default and tuned, scored on held-back validation images
+python Graph_cut.py                                 # graph cut, settings chosen on validation
 python Train.py --limit 64 --epochs 1 --out ModelWeights_Normal/bench   # check memory and speed first
 python Train.py                                     # plain U-Net
 python Train.py --attention                         # U-Net with attention gates
@@ -82,10 +84,12 @@ If memory runs out, lower `batch_size` and raise `accumulate` in `configs/traini
 ## Evaluation
 ```powershell
 python Evaluate.py traditional
+python Evaluate.py graph_cut
 python Evaluate.py unet
 python Evaluate.py unet --attention
 python Heart_size.py unet --attention               # enlarged heart, from the U-Net masks
 python Heart_size.py traditional                    # enlarged heart, from the lecture methods
+python Heart_size.py graph_cut                      # enlarged heart, from the graph cut masks
 python Inference.py data/raw/images/00000001_000.png
 ```
 Results go to `results/metrics/`, and `testing.ipynb` turns them into figures. That notebook can also run the scoring itself.
@@ -115,6 +119,12 @@ Run from this folder with `conda activate torch`. The sections above give the or
 
 Options of `Optimize_traditional.py`: `--budget 60` is the number of settings tried per search, `--n 60` the number of images, `--workers 6` the number of parallel processes.
 
+### Graph cut commands
+| Command | What it does |
+|---|---|
+| `python Graph_cut.py` | Tries 48 settings on 60 validation images, checks the best one on the other 240 and writes `graph_cut_best.json`. Takes about 5 minutes. The average shape is built from the training masks the first time and kept in `data/processed/average_shape.npz`. |
+| `python Graph_cut.py data/raw/images/00000001_000.png` | Segments the lungs and heart of one X-ray, saves a coloured overlay in `results/predictions/` and prints the heart ratio. |
+
 ### Training commands
 | Command | What it does |
 |---|---|
@@ -131,16 +141,18 @@ These score on the test images and write to `results/metrics/`.
 | Command | What it does | Train first |
 |---|---|---|
 | `python Evaluate.py traditional` | Scores the lecture methods on the lungs (Dice, IoU, precision, recall), with default and tuned settings. | - |
+| `python Evaluate.py graph_cut` | Scores the graph cut on the lungs and heart, and the average shape alone for comparison. Takes a minute or two. | - |
 | `python Evaluate.py unet` | Scores the plain U-Net's lung and heart masks the same way. | `python Train.py` |
 | `python Evaluate.py unet --attention` | Scores the U-Net with attention gates. | `python Train.py --attention` |
 | `python Heart_size.py unet --attention` | Measures heart width / chest width on the U-Net masks, chooses the cut-off on validation images and scores the detection of enlarged hearts on the test images. Leave out `--attention` for the plain U-Net. | `python Train.py --attention` |
 | `python Heart_size.py traditional` | The same with the five lecture methods. The heart width is estimated from the gap between the lungs. Takes about a minute. | - |
+| `python Heart_size.py graph_cut` | The same with the graph cut. The heart width is measured on its heart mask. Takes a few minutes. | - |
 | `python Inference.py data/raw/images/00000001_000.png` | Segments one X-ray, saves its mask and a coloured overlay in `results/predictions/`, and prints how much of the image each organ covers and the heart ratio. Add `--attention` to use that version. | `python Train.py` |
 
 ### Notebook and report commands
 | Command | What it does |
 |---|---|
-| `python Make_notebooks.py` | Rebuilds all four notebooks and discards any edits made in them. |
+| `python Make_notebooks.py` | Rebuilds all five notebooks and discards any edits made in them. |
 | `python report/make_report_figures.py` | Redraws the report's figures in `report/figures/`. |
 | `python report/build_report.py` | Writes `report/report.docx` again from the saved results and figures. Replaces any edits made in Word. |
 
@@ -192,7 +204,7 @@ Open them in VS Code with the `torch` kernel, or install Jupyter once with `pyth
 | Command | What the notebook shows |
 |---|---|
 | `python -m notebook "dataset analysis.ipynb"` | The patient split, file checks, organ sizes, preprocessing and augmentation examples |
-| `python -m notebook "traditional segmentation.ipynb"` | The lecture methods on real X-rays, and the results of their tuning |
+| `python -m notebook "traditional segmentation.ipynb"` | The lecture methods on real X-rays, the results of their tuning, and the graph cut |
 | `python -m notebook "lung heart segmentation_Unet.ipynb"` | U-Net: build, train, training curves, scores and example predictions. Set `ATTENTION` to choose the version. |
 | `python -m notebook "testing.ipynb"` | All methods compared on the test set, with good and bad cases |
 | `python -m notebook "abnormality detection_Heart size.ipynb"` | Enlarged-heart detection: scores, comparison and examples with the measured widths drawn |
@@ -207,6 +219,7 @@ These check that the code works. They do not measure how accurate the models are
 | `python -m pytest -q tests/test_models.py` | Checks U-Net with the switch off and on, the loss and augmentation. |
 | `python -m pytest -q tests/test_optimization.py` | Checks the four search strategies. Skipped if `optuna` is missing. |
 | `python -m pytest -q tests/test_heart_size.py` | Checks the heart ratio, the gap between the lungs and the choice of cut-off on made-up masks. |
+| `python -m pytest -q tests/test_graph_cut.py` | Checks that the graph cut finds the cheapest labelling on tiny images, and lungs and heart in a made-up chest. |
 | `python -m pytest -q tests/test_pipeline.py` | Runs training, resuming, evaluation and figures on small made-up images. |
 
 ## Data sources

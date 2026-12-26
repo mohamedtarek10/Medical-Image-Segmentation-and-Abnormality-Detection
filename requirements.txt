@@ -8,6 +8,7 @@ scipy
 scikit-learn      # used by optuna for parameter importance
 opencv-python-headless
 optuna
+PyMaxflow         # graph cut
 matplotlib
 pyyaml
 requests

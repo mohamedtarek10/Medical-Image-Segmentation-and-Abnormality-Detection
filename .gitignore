@@ -6,6 +6,7 @@ data/raw/
 data/raw_*.log
 data/processed/img512/
 data/processed/masks/
+data/processed/average_shape.npz
 ModelWeights_Normal/*
 !ModelWeights_Normal/README.md
 results/predictions/
