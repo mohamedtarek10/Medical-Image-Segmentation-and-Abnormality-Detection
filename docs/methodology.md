@@ -44,7 +44,7 @@ U-Net is one model with a switch. `Unet(attention=True)` adds attention gates to
 ### Limits to state in the report
 1. **CheXmask masks were produced by a model (HybridGNet), not drawn by experts.** Test Dice measures agreement with that model, and there is no independent human check.
 2. AP films magnify the heart, so results are also reported by view.
-3. Lecture methods are evaluated on **lungs only**. The heart has the same grey level as the mediastinum, diaphragm and spine. `heart_intensity_ceiling` measures the best Dice any single intensity band could reach, even when chosen with the answer known.
+3. Lecture methods are evaluated on **lungs only**. The heart has the same grey level as the mediastinum, diaphragm and spine. `heart_intensity_ceiling` measures the best Dice any single intensity band could reach, even when chosen with the answer known (0.43 on 60 validation images). U-Net can outline the heart (test Dice 0.911) because it also learns shape and position from the reference masks. Traditional methods that use shape, such as an atlas, are outside Lecture 8 and were not tested.
 
 ### Abnormality detection: enlarged heart
 
